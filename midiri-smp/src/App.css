@@ -1,0 +1,117 @@
+/* =========================================
+   VARIÁVEIS DE CORES
+========================================= */
+:root {
+  --fundo-site: linear-gradient(135deg, #4a0033, #1a0033);
+  --cor-texto: #f1f1f1;
+  --fundo-cabecalho: rgba(0, 0, 0, 0.4);
+  --fundo-chat-jogo: rgba(0, 0, 0, 0.7);
+  --fundo-caixa-mensagens: rgba(0, 0, 0, 0.5);
+  --fundo-discord: rgba(255, 255, 255, 0.05);
+  --cor-botao-discord: #5865F2;
+}
+
+.app-wrapper.tema-claro {
+  --fundo-site: linear-gradient(135deg, #ffb6c1, #d8bfd8);
+  --cor-texto: #222222;
+  --fundo-cabecalho: rgba(255, 255, 255, 0.5);
+  --fundo-chat-jogo: rgba(255, 255, 255, 0.8);
+  --fundo-caixa-mensagens: rgba(255, 255, 255, 0.9);
+  --fundo-discord: rgba(255, 255, 255, 0.4);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+.app-wrapper {
+  font-family: 'Segoe UI', Tahoma, sans-serif;
+  background: var(--fundo-site);
+  color: var(--cor-texto);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  transition: background 0.4s, color 0.4s;
+}
+
+header {
+  background: var(--fundo-cabecalho);
+  padding: 20px;
+  display: flex;
+  justify-content: center;
+  position: relative;
+}
+
+#btn-tema {
+  position: absolute; left: 20px; padding: 8px 15px; cursor: pointer;
+  border-radius: 5px; border: 1px solid var(--cor-texto);
+  background: transparent; color: var(--cor-texto); font-weight: bold;
+}
+
+/* SISTEMA LADO A LADO */
+.container {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: flex-start;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 20px;
+  gap: 20px;
+  flex: 1;
+}
+
+/* Esquerda: 70% */
+.chat-jogo {
+  width: 70%;
+  background: var(--fundo-chat-jogo);
+  border-radius: 10px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+}
+
+.mensagens-jogo {
+  height: 400px;
+  background: var(--fundo-caixa-mensagens);
+  border-radius: 8px;
+  padding: 15px;
+  overflow-y: auto;
+  margin-top: 15px;
+  font-family: monospace;
+}
+
+.mensagem-linha { margin-bottom: 8px; }
+.nome-jogador { color: #ffaa00; font-weight: bold; }
+
+/* Direita: 30% */
+.sidebar-discord {
+  width: 30%;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.caixa-discord {
+  background: var(--fundo-discord);
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.caixa-discord iframe {
+  width: 100%;
+  height: 400px;
+  border-radius: 8px;
+  border: none;
+}
+
+.btn-discord {
+  text-align: center;
+  background: var(--cor-botao-discord);
+  color: white;
+  padding: 15px;
+  border-radius: 5px;
+  text-decoration: none;
+  font-weight: bold;
+}
+
+footer { text-align: center; padding: 10px; font-size: 0.70rem; }
