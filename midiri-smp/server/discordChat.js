@@ -170,6 +170,48 @@ function detectJoinLeave(text) {
   return null;
 }
 
+function isIgnoredServerNotice(text) {
+  const clean = stripFormatting(text || '').trim();
+  if (!clean) return false;
+
+  // Ignora avisos de limpeza/absorção de essência de itens dropados
+  if (/ess[eê]ncia.*(?:absorvid|reabsorvid)/i.test(clean)) {
+    return true;
+  }
+
+  // Ignora mensagens quebradas de entrada/saída sem nome de jogador (ex: "entrou no jogo")
+  if (/^(?:entrou|saiu)(?:\s+(?:no|do)\s+(?:jogo|servidor))?[!.]*$/i.test(clean)) {
+    return true;
+  }
+
+  return false;
+}
+
+function isBlockedPrivateOrLocalTag(text) {
+  const clean = stripFormatting(text || '').trim();
+  return /^\[(?:wisp|whisp|whisper|local)\b[^\]]*\]/i.test(clean);
+}
+
+/**
+ * Para mensagens vindas de dentro do jogo (chat normal de jogador),
+ * permite APENAS mensagens do chat [Geral], ignorando Local (sem prefixo ou [Local])
+ * e Wisp/Whisper ([Wisp], [Whisp], [Whisper]).
+ * Retorna o texto limpo sem a tag "[Geral] " ou null se não for do chat Geral.
+ */
+function extractGeralChatText(rawText) {
+  if (!rawText || typeof rawText !== 'string') return null;
+  if (isBlockedPrivateOrLocalTag(rawText)) return null;
+
+  const clean = stripFormatting(rawText).trim();
+  if (!/^\[geral\]\s*/i.test(clean)) {
+    return null;
+  }
+
+  // Remove o prefixo "[Geral]" preservando códigos de cor que venham depois
+  const stripped = rawText.replace(/^\s*(?:(?:[§&][0-9a-fk-orA-FK-OR]|[§&]#[0-9a-fA-F]{6}|<#[0-9a-fA-F]{6}>)\s*)*\[geral\]\s*/i, '').trim();
+  return stripped || null;
+}
+
 function detectAdvancement(text) {
   const clean = stripFormatting(text || '').trim();
   if (!clean) return null;
@@ -355,9 +397,16 @@ export function parseDiscordMessage(rawMessage, options = {}) {
   const rawContent = resolveDiscordEntities(rawMessage.content || '', rawMessage, guildLookup);
   const trimmedOriginal = (rawMessage.content || '').trim();
 
-  // Ignora mensagens de usuários do Discord que começam com "!" (comandos de bot)
-  if (!isWebhook && !isBot && trimmedOriginal.startsWith('!')) {
-    recordIgnoredCommand(commandTracker, rawMessage.id, msgTimeMs);
+  // Ignora mensagens de usuários do Discord que começam com "!" (comandos de bot) ou tags privadas/locais
+  if (!isWebhook && !isBot && (trimmedOriginal.startsWith('!') || isBlockedPrivateOrLocalTag(trimmedOriginal))) {
+    if (trimmedOriginal.startsWith('!')) {
+      recordIgnoredCommand(commandTracker, rawMessage.id, msgTimeMs);
+    }
+    return null;
+  }
+
+  // Ignora avisos de sistema indesejados (ex: essência de itens dropados sendo reabsorvida)
+  if ((isBot || isWebhook) && isIgnoredServerNotice(rawContent)) {
     return null;
   }
 
@@ -425,6 +474,7 @@ export function parseDiscordMessage(rawMessage, options = {}) {
     const combinedText = [authorName, title, description].filter(Boolean).join(' ').trim();
 
     if (!combinedText && attachments.length === 0) return null;
+    if (isIgnoredServerNotice(combinedText)) return null;
 
     // Evento de início/parada do servidor
     const lifecycle = detectServerLifecycle(combinedText);
@@ -509,8 +559,11 @@ export function parseDiscordMessage(rawMessage, options = {}) {
 
     // Chat em modo Embed (embed.author.name = jogador, embed.description = mensagem)
     if ((authorName || title) && description) {
+      const geralText = extractGeralChatText(description);
+      if (!geralText) return null;
+
       const identity = parsePlayerIdentity(authorName || title);
-      const parsedBody = parseFormattedText(description);
+      const parsedBody = parseFormattedText(geralText);
       const cor = resolveNickColor({
         explicitNickColor: identity.nickColor,
         mcUsername: identity.mcUsername,
@@ -628,12 +681,17 @@ export function parseDiscordMessage(rawMessage, options = {}) {
       // Se o webhook do servidor enviou formato "<Nick> mensagem" ou "**Nick**: mensagem"
       const innerChat = parsePlainBotChat(rawContent);
       if (innerChat) {
+        let textoFiltrado = innerChat.textoRaw;
+        if (innerChat.tipo === 'chat') {
+          textoFiltrado = extractGeralChatText(innerChat.textoRaw);
+          if (!textoFiltrado) return null;
+        }
         return buildParsedChatMessage({
           discordId,
           horario,
           timestamp,
           jogadorRaw: innerChat.jogadorRaw,
-          bodyRaw: innerChat.textoRaw,
+          bodyRaw: textoFiltrado,
           tipo: innerChat.tipo,
           attachments,
           guildLookup,
@@ -659,8 +717,13 @@ export function parseDiscordMessage(rawMessage, options = {}) {
     }
 
     // Webhook de jogador (author.username = nick/displayName do jogador no Minecraft!)
+    // Exibe apenas mensagens do chat [Geral], ignorando chat Local e [Wisp]/[Whisp]
+    const geralContent = extractGeralChatText(rawContent);
+    if (!geralContent && attachments.length === 0) return null;
+    if (rawContent && !geralContent) return null;
+
     const identity = parsePlayerIdentity(rawAuthorName);
-    const parsedBody = parseFormattedText(rawContent);
+    const parsedBody = parseFormattedText(geralContent || '');
     const embedColor = embeds[0] ? discordColorToHex(embeds[0].color) : null;
 
     const cor = resolveNickColor({
@@ -778,12 +841,17 @@ export function parseDiscordMessage(rawMessage, options = {}) {
 
   const plainChat = parsePlainBotChat(rawContent);
   if (plainChat) {
+    let textoFiltrado = plainChat.textoRaw;
+    if (plainChat.tipo === 'chat') {
+      textoFiltrado = extractGeralChatText(plainChat.textoRaw);
+      if (!textoFiltrado) return null;
+    }
     return buildParsedChatMessage({
       discordId,
       horario,
       timestamp,
       jogadorRaw: plainChat.jogadorRaw,
-      bodyRaw: plainChat.textoRaw,
+      bodyRaw: textoFiltrado,
       tipo: plainChat.tipo,
       attachments,
       guildLookup,
