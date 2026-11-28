@@ -2,6 +2,11 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.2] - 2026-11-28
+- Novo ícone personalizado da aba do navegador (`favicon.png`).
+- Rota `/api/health` e sistema de keep-alive automático a cada 14 minutos para manter o serviço ativo no Render.
+- Horário das mensagens no chat em formato compacto `HH:MM` (sem segundos), com fonte reduzida e sem repetição para mensagens enviadas no mesmo minuto.
+
 ## [v0.1] - Versão inicial (2026-11-28)
 - Integração do chat em tempo real via **MC2Discord** (Discord Gateway + fallback REST) com suporte a cores de nicks, prefixos e mensagens formatadas.
 - Filtro automático de comandos `!` do Discord e respostas do bot.
