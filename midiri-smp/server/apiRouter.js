@@ -34,9 +34,30 @@ export function startBackendServices() {
 }
 
 /**
- * Roteador HTTP para /api/chat/* e /api/server/*
+ * Roteador HTTP para /api/health, /api/chat/* e /api/server/*
  */
 export function handleApiRequest(req, res, next) {
+  const url = new URL(req.url || '/', 'http://localhost');
+
+  if (url.pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD')) {
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    });
+    if (req.method === 'HEAD') {
+      res.end();
+    } else {
+      res.end(
+        JSON.stringify({
+          ok: true,
+          uptimeSec: Math.floor(process.uptime()),
+          timestamp: new Date().toISOString(),
+        })
+      );
+    }
+    return true;
+  }
+
   startBackendServices();
 
   if (req.url?.startsWith('/api/chat')) {

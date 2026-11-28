@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleApiRequest, startBackendServices } from './server/apiRouter.js';
+import { keepAliveService } from './server/keepAlive.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -54,5 +55,6 @@ const server = http.createServer((req, res) => {
 
 server.listen(PORT, () => {
   startBackendServices();
+  keepAliveService.start();
   console.log(`Servidor Midiri SMP rodando em http://localhost:${PORT}`);
 });

@@ -18,6 +18,7 @@ const NUMBER_KEYS = new Set([
   'POLL_INTERVAL_MS',
   'STATUS_POLL_INTERVAL_MS',
   'MAX_HISTORY',
+  'KEEP_ALIVE_INTERVAL_MS',
 ]);
 
 function parseBool(value, fallback) {
@@ -57,6 +58,10 @@ export function loadEnvConfig() {
     POLL_INTERVAL_MS: parseNumber(process.env.POLL_INTERVAL_MS, 3000),
     SHOW_JOIN_LEAVE: parseBool(process.env.SHOW_JOIN_LEAVE, true),
     MAX_HISTORY: parseNumber(process.env.MAX_HISTORY, 100),
+
+    // Keep-Alive (Render define RENDER_EXTERNAL_URL automaticamente em produção)
+    KEEP_ALIVE_URL: process.env.KEEP_ALIVE_URL || process.env.RENDER_EXTERNAL_URL || '',
+    KEEP_ALIVE_INTERVAL_MS: parseNumber(process.env.KEEP_ALIVE_INTERVAL_MS, 14 * 60 * 1000),
   };
 
   if (fs.existsSync(ENV_PATH)) {

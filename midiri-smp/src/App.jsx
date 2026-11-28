@@ -14,11 +14,6 @@ const LINKS_RELACIONADOS = [
     descricao: 'Crie mapas, personagens, histórias, tudo para o seu RPG!',
     url: 'https://rpg-archive.yg.net.br/entrar?redirectTo=%2Fmundos%2F5922c662-279a-4402-9994-0c11521b0517%2Fmapas%2F5',
   },
-  {
-    titulo: 'Wiki',
-    descricao: 'Wiki oficial do Midiri SMP',
-    url: 'https://midiri-smp.fandom.com/pt-br/wiki/Midiri_SMP_Wiki',
-  },
 ];
 
 const REDES_SOCIAIS = [
@@ -128,6 +123,24 @@ function adaptColorForTheme(hexColor, isLightTheme) {
   }
 
   return hexColor;
+}
+
+function formatarHorarioCurto(msg) {
+  if (msg?.timestamp) {
+    const data = new Date(msg.timestamp);
+    if (!Number.isNaN(data.getTime())) {
+      return data.toLocaleTimeString('pt-BR', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
+    }
+  }
+  if (typeof msg?.horario === 'string' && msg.horario.trim()) {
+    const match = msg.horario.match(/(\d{2}:\d{2}|--:--)/);
+    return match ? match[1] : msg.horario.slice(0, 5);
+  }
+  return '';
 }
 
 function renderFormattedSegments(segmentos, textoFallback, temaClaro) {
@@ -477,11 +490,15 @@ function App() {
               {mensagens.length === 0 ? (
                 <p className="mensagem-vazia">Aguardando novas mensagens no servidor...</p>
               ) : (
-                mensagens.map((msg) => {
+                mensagens.map((msg, idx) => {
                   const nickColor = adaptColorForTheme(msg.cor, temaClaro);
                   const prefixColor = msg.corPrefixo
                     ? adaptColorForTheme(msg.corPrefixo, temaClaro)
                     : nickColor;
+
+                  const horarioCurto = formatarHorarioCurto(msg);
+                  const horarioAnterior = idx > 0 ? formatarHorarioCurto(mensagens[idx - 1]) : '';
+                  const mostrarHorario = Boolean(horarioCurto) && horarioCurto !== horarioAnterior;
 
                   const exibirAvatar = msg.origem !== 'discord' && Boolean(msg.avatar);
 
@@ -501,8 +518,10 @@ function App() {
                       key={msg.id}
                       className={`mensagem-linha tipo-${msg.tipo || 'chat'}`}
                     >
-                      {msg.horario && (
-                        <span className="horario-msg">[{msg.horario}]</span>
+                      {mostrarHorario ? (
+                        <span className="horario-msg">{horarioCurto}</span>
+                      ) : (
+                        <span className="horario-msg horario-oculto" aria-hidden="true" />
                       )}
 
                       {exibirAvatar && (
