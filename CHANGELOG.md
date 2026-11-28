@@ -2,6 +2,10 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.4] - 2026-11-28
+- Filtro no chat para exibir apenas mensagens do chat `[Geral]` vindas do jogo (removendo a tag `[Geral]` na exibição).
+- Mensagens locais (sem prefixo ou `[Local]`), `[Wisp]`/`[Whisp]`/`[Whisper]` e avisos de essência de itens dropados sendo reabsorvida agora são ignorados.
+
 ## [v0.3] - 2026-11-28
 - Remoção dos avatares/cabeças dos jogadores e de todos os emojis das mensagens do chat (deixando o chat limpo apenas com horário e texto).
 
