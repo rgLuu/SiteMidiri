@@ -1,38 +1,216 @@
 import { useState, useEffect, useRef } from 'react';
 import './App.css';
 
+const DISCORD_INVITE_URL = 'https://discord.gg/midirismp';
+
+const LINKS_RELACIONADOS = [
+  {
+    titulo: 'Sistema de Edda',
+    descricao: 'Catálogo médico, plantas, bestiários, relatórios e mais.',
+    url: 'https://agnesgb.pythonanywhere.com/',
+  },
+  {
+    titulo: 'Aquele que Observa',
+    descricao: 'Crie mapas, personagens, histórias, tudo para o seu RPG!',
+    url: 'https://rpg-archive.yg.net.br/entrar?redirectTo=%2Fmundos%2F5922c662-279a-4402-9994-0c11521b0517%2Fmapas%2F5',
+  },
+  {
+    titulo: 'Wiki',
+    descricao: 'Wiki oficial do Midiri SMP',
+    url: 'https://midiri-smp.fandom.com/pt-br/wiki/Midiri_SMP_Wiki',
+  },
+];
+
+const REDES_SOCIAIS = [
+  { nome: 'TikTok', url: 'https://www.tiktok.com/@midiri_smp', tipo: 'tiktok' },
+  { nome: 'YouTube', url: 'https://www.youtube.com/@MidiriSMP', tipo: 'youtube' },
+  { nome: 'X', url: 'https://x.com/midiriarchives', tipo: 'x' },
+  { nome: 'Discord', url: DISCORD_INVITE_URL, tipo: 'discord' },
+];
+
+// ==========================================
+// ÍCONES SVG LIMPOS
+// ==========================================
+function IconeSol() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+    </svg>
+  );
+}
+
+function IconeLua() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+    </svg>
+  );
+}
+
+function IconeLinks() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <line x1="4" y1="6" x2="20" y2="6" />
+      <line x1="4" y1="12" x2="20" y2="12" />
+      <line x1="4" y1="18" x2="20" y2="18" />
+    </svg>
+  );
+}
+
+function IconeExterno() {
+  return (
+    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+      <polyline points="15 3 21 3 21 9" />
+      <line x1="10" y1="14" x2="21" y2="3" />
+    </svg>
+  );
+}
+
+function IconeRedeSocial({ tipo }) {
+  if (tipo === 'tiktok') {
+    return (
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+        <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64c.298-.002.595.042.88.13V9.4a6.33 6.33 0 0 0-1-.08A6.34 6.34 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1.04-.1z" />
+      </svg>
+    );
+  }
+  if (tipo === 'youtube') {
+    return (
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+        <path d="M23.5 6.2a3.01 3.01 0 0 0-2.12-2.13C19.5 3.55 12 3.55 12 3.55s-7.5 0-9.38.52A3.01 3.01 0 0 0 .5 6.2 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.8 3.01 3.01 0 0 0 2.12 2.13c1.88.52 9.38.52 9.38.52s7.5 0 9.38-.52a3.01 3.01 0 0 0 2.12-2.13A31.4 31.4 0 0 0 24 12a31.4 31.4 0 0 0-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z" />
+      </svg>
+    );
+  }
+  if (tipo === 'x') {
+    return (
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+        <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+      <path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.292a.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" />
+    </svg>
+  );
+}
+
+// ==========================================
+// AUXILIAR: Garante boa leitura das cores dos nicks no tema claro e escuro
+// ==========================================
+function adaptColorForTheme(hexColor, isLightTheme) {
+  if (!hexColor || !/^#[0-9a-fA-F]{6}$/.test(hexColor)) {
+    return isLightTheme ? '#7e22ce' : '#c084fc';
+  }
+
+  const r = parseInt(hexColor.slice(1, 3), 16);
+  const g = parseInt(hexColor.slice(3, 5), 16);
+  const b = parseInt(hexColor.slice(5, 7), 16);
+
+  const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+
+  if (isLightTheme && luminance > 155) {
+    const factor = 135 / luminance;
+    const nr = Math.round(r * factor);
+    const ng = Math.round(g * factor);
+    const nb = Math.round(b * factor);
+    return `rgb(${nr}, ${ng}, ${nb})`;
+  }
+
+  if (!isLightTheme && luminance < 65) {
+    const boost = 90;
+    const nr = Math.min(255, Math.round(r + (255 - r) * (boost / 255)));
+    const ng = Math.min(255, Math.round(g + (255 - g) * (boost / 255)));
+    const nb = Math.min(255, Math.round(b + (255 - b) * (boost / 255)));
+    return `rgb(${nr}, ${ng}, ${nb})`;
+  }
+
+  return hexColor;
+}
+
+function renderFormattedSegments(segmentos, textoFallback, temaClaro) {
+  if (!Array.isArray(segmentos) || segmentos.length === 0) {
+    return textoFallback;
+  }
+
+  return segmentos.map((seg, index) => {
+    const style = {};
+    if (seg.color) style.color = adaptColorForTheme(seg.color, temaClaro);
+    if (seg.bold) style.fontWeight = 'bold';
+    if (seg.italic) style.fontStyle = 'italic';
+
+    const decorations = [];
+    if (seg.underline) decorations.push('underline');
+    if (seg.strikethrough) decorations.push('line-through');
+    if (decorations.length > 0) style.textDecoration = decorations.join(' ');
+
+    return (
+      <span key={index} style={style}>
+        {seg.text}
+      </span>
+    );
+  });
+}
+
 function App() {
   // ==========================================
   // ESTADOS (A "Memória" do nosso site)
   // ==========================================
   const [temaClaro, setTemaClaro] = useState(false);
+  const [drawerAberto, setDrawerAberto] = useState(false);
+  const [mostrarBotaoNovas, setMostrarBotaoNovas] = useState(false);
 
   const [mensagens, setMensagens] = useState([
     {
       id: 'init-1',
       tipo: 'sistema',
+      origem: 'sistema',
       horario: '--:--:--',
       jogador: 'Sistema',
-      texto: 'Conectando ao servidor Midiri SMP...',
+      cor: '#a855f7',
+      texto: 'Conectando ao chat do servidor...',
+      segmentos: [],
+      anexos: [],
     },
   ]);
 
   const [statusConexao, setStatusConexao] = useState({
     mode: 'conectando', // 'ao_vivo' | 'simulacao' | 'erro' | 'conectando'
     connected: false,
+    transport: 'none',
+    channelName: null,
+    error: null,
+  });
+
+  const [statusServidor, setStatusServidor] = useState({
+    online: false,
+    state: 'verificando', // 'online' | 'offline' | 'starting' | 'stopping' | 'verificando'
+    playersOnline: 0,
+    playersMax: 0,
+    playerList: [],
+    version: null,
+    motd: null,
+    latencyMs: null,
+    address: null,
+    serverName: 'Midiri SMP',
+    source: 'none',
+    simulated: false,
     error: null,
   });
 
   const chatBoxRef = useRef(null);
+  const autoScrollRef = useRef(true);
 
   // ==========================================
-  // EFEITO 1: Conexão em Tempo Real com o Servidor (Kinetic Host API)
+  // EFEITO 1: Conexão em Tempo Real (SSE + fallback REST)
   // ==========================================
   useEffect(() => {
     let eventSource = null;
     let fallbackTimer = null;
 
-    const carregarHistorico = async () => {
+    const carregarSnapshot = async () => {
       try {
         const res = await fetch('/api/chat/history');
         if (!res.ok) return;
@@ -43,16 +221,20 @@ function App() {
         if (data.status) {
           setStatusConexao(data.status);
         }
+        if (data.serverStatus) {
+          setStatusServidor(data.serverStatus);
+        }
       } catch {
         setStatusConexao({
           mode: 'erro',
           connected: false,
+          transport: 'none',
+          channelName: null,
           error: 'Não foi possível comunicar com o backend local (/api/chat).',
         });
       }
     };
 
-    // Inicia conexão SSE (Server-Sent Events) para receber mensagens em tempo real
     try {
       eventSource = new EventSource('/api/chat/stream');
 
@@ -67,18 +249,32 @@ function App() {
             if (payload.status) {
               setStatusConexao(payload.status);
             }
+            if (payload.serverStatus) {
+              setStatusServidor(payload.serverStatus);
+            }
           } else if (payload.type === 'reset') {
             setMensagens(payload.messages || []);
           } else if (payload.type === 'message' && payload.message) {
             setMensagens((msgsAntigas) => {
-              // Evita duplicar caso o ID já exista na lista
               if (msgsAntigas.some((m) => m.id === payload.message.id)) {
                 return msgsAntigas;
               }
               return [...msgsAntigas.slice(-99), payload.message];
             });
+          } else if (payload.type === 'message_update' && payload.message) {
+            setMensagens((msgsAntigas) =>
+              msgsAntigas.map((m) =>
+                m.discordId === payload.message.discordId ? payload.message : m
+              )
+            );
+          } else if (payload.type === 'message_delete' && payload.discordId) {
+            setMensagens((msgsAntigas) =>
+              msgsAntigas.filter((m) => m.discordId !== payload.discordId)
+            );
           } else if (payload.type === 'status' && payload.status) {
             setStatusConexao(payload.status);
+          } else if (payload.type === 'server_status' && payload.serverStatus) {
+            setStatusServidor(payload.serverStatus);
           }
         } catch {
           // Ignora pacotes malformados
@@ -86,14 +282,13 @@ function App() {
       };
 
       eventSource.onerror = () => {
-        // Caso o stream caia temporariamente, fazemos polling de segurança
         if (!fallbackTimer) {
-          fallbackTimer = setInterval(carregarHistorico, 4000);
+          fallbackTimer = setInterval(carregarSnapshot, 5000);
         }
       };
     } catch {
-      carregarHistorico();
-      fallbackTimer = setInterval(carregarHistorico, 4000);
+      carregarSnapshot();
+      fallbackTimer = setInterval(carregarSnapshot, 5000);
     }
 
     return () => {
@@ -103,52 +298,168 @@ function App() {
   }, []);
 
   // ==========================================
-  // EFEITO 2: Rolagem Automática do Chat para a última mensagem
+  // EFEITO 2: Rolagem Inteligente do Chat
   // ==========================================
+  const handleChatScroll = () => {
+    const el = chatBoxRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const isNearBottom = distanceFromBottom < 48;
+    autoScrollRef.current = isNearBottom;
+    if (isNearBottom) {
+      setMostrarBotaoNovas(false);
+    }
+  };
+
   useEffect(() => {
-    if (chatBoxRef.current) {
-      chatBoxRef.current.scrollTop = chatBoxRef.current.scrollHeight;
+    const el = chatBoxRef.current;
+    if (!el) return;
+    if (autoScrollRef.current) {
+      el.scrollTop = el.scrollHeight;
+    } else {
+      setMostrarBotaoNovas(true);
     }
   }, [mensagens]);
 
   // ==========================================
-  // AUXILIAR: Texto e classe do selo de status
+  // EFEITO 3: Fecha a barra lateral com a tecla Escape
   // ==========================================
-  const obterBadgeStatus = () => {
+  useEffect(() => {
+    if (!drawerAberto) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setDrawerAberto(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [drawerAberto]);
+
+  const rolarParaFinal = () => {
+    const el = chatBoxRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    autoScrollRef.current = true;
+    setMostrarBotaoNovas(false);
+  };
+
+  // ==========================================
+  // AUXILIARES DE STATUS (Chat + Servidor)
+  // ==========================================
+  const obterBadgeChat = () => {
     if (statusConexao.mode === 'ao_vivo') {
-      return { classe: 'status-online', texto: 'Ao Vivo • Kinetic Host (1.20.1)' };
+      return { classe: 'status-online', texto: 'Ao Vivo' };
     }
     if (statusConexao.mode === 'simulacao') {
-      return { classe: 'status-simulacao', texto: 'Modo Simulação (Configure o .env)' };
+      return { classe: 'status-simulacao', texto: 'Modo Simulação' };
     }
     if (statusConexao.mode === 'erro') {
-      return { classe: 'status-erro', texto: 'Erro de Conexão com a API' };
+      return { classe: 'status-erro', texto: 'Erro de Conexão' };
     }
     return { classe: 'status-conectando', texto: 'Conectando...' };
   };
 
-  const badge = obterBadgeStatus();
+  const obterInfoEstadoServidor = () => {
+    if (statusServidor.state === 'online' || statusServidor.online) {
+      return {
+        classe: 'srv-online',
+        rotulo: 'Online',
+      };
+    }
+    if (statusServidor.state === 'starting') {
+      return {
+        classe: 'srv-starting',
+        rotulo: 'Iniciando...',
+      };
+    }
+    if (statusServidor.state === 'stopping') {
+      return {
+        classe: 'srv-starting',
+        rotulo: 'Desligando...',
+      };
+    }
+    if (statusServidor.state === 'offline') {
+      return {
+        classe: 'srv-offline',
+        rotulo: 'Offline',
+      };
+    }
+    return {
+      classe: 'srv-verificando',
+      rotulo: 'Verificando...',
+    };
+  };
+
+  const badgeChat = obterBadgeChat();
+  const infoServidor = obterInfoEstadoServidor();
+  const playersOnline = statusServidor.online ? statusServidor.playersOnline || 0 : 0;
+  const playersMax = statusServidor.playersMax || 0;
+  const playersOnlineFmt = String(playersOnline).padStart(2, '0');
+  const playersMaxFmt = playersMax > 0 ? String(playersMax).padStart(2, '0') : '--';
+  const playerList = Array.isArray(statusServidor.playerList) ? statusServidor.playerList : [];
+  const listaNomesTooltip =
+    playerList.length > 0
+      ? `Online: ${playerList.map((p) => p.name).join(', ')}`
+      : undefined;
 
   // ==========================================
   // RENDERIZAÇÃO (O Visual)
   // ==========================================
   return (
     <div className={`app-wrapper ${temaClaro ? 'tema-claro' : ''}`}>
-      <header>
-        <button id="btn-tema" onClick={() => setTemaClaro(!temaClaro)}>
-          Trocar Tema
-        </button>
-        <div className="logo-container">
-          <img src="/favicon.svg" alt="Logo de Midiri" className="logo" />
+      {/* Fundo sutil com o mapa de Midiri */}
+      <div className="mapa-fundo" aria-hidden="true" />
+
+      <header className="site-header">
+        <div className="header-interno">
+          <button
+            id="btn-tema"
+            type="button"
+            className="btn-icone-header"
+            onClick={() => setTemaClaro(!temaClaro)}
+            aria-label={temaClaro ? 'Mudar para tema escuro' : 'Mudar para tema claro'}
+            title={temaClaro ? 'Tema Claro (clique para Escuro)' : 'Tema Escuro (clique para Claro)'}
+          >
+            {temaClaro ? <IconeSol /> : <IconeLua />}
+          </button>
+
+          <div className="logo-container">
+            <img src="/midiri-logo.png" alt="Midiri SMP" className="logo" />
+          </div>
+
+          <button
+            type="button"
+            className="btn-links-header"
+            onClick={() => setDrawerAberto(true)}
+            aria-expanded={drawerAberto}
+            aria-controls="barra-links-relacionados"
+          >
+            <IconeLinks />
+            <span>Links relacionados</span>
+          </button>
         </div>
       </header>
 
       <main className="container">
-        {/* Lado Esquerdo: Chat (70%) */}
+        {/* Lado Esquerdo: Chat + Status concentrados (70%) */}
         <section className="chat-jogo">
           <div className="chat-topo">
-            <h2>Chat do Servidor</h2>
-            <span className={`badge-status ${badge.classe}`}>{badge.texto}</span>
+            <div className="chat-servidor-titulo">
+              <h2>Servidor</h2>
+              <span className={`badge-servidor ${infoServidor.classe}`}>
+                <span className={`led-status ${infoServidor.classe}`} aria-hidden="true" />
+                {infoServidor.rotulo}
+              </span>
+              <span
+                className="contador-players-inline"
+                title={listaNomesTooltip || 'Jogadores online no servidor'}
+              >
+                {playersOnlineFmt}/{playersMaxFmt}
+              </span>
+            </div>
+
+            <div className="chat-live-grupo">
+              <span className="chat-subtitulo">Chat</span>
+              <span className={`badge-status ${badgeChat.classe}`}>{badgeChat.texto}</span>
+            </div>
           </div>
 
           {statusConexao.error && (
@@ -157,44 +468,144 @@ function App() {
             </div>
           )}
 
-          <div className="mensagens-jogo" ref={chatBoxRef}>
-            {mensagens.length === 0 ? (
-              <p className="mensagem-vazia">Aguardando novas mensagens no servidor...</p>
-            ) : (
-              mensagens.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`mensagem-linha tipo-${msg.tipo || 'chat'}`}
-                >
-                  {msg.horario && (
-                    <span className="horario-msg">[{msg.horario}]</span>
-                  )}
+          <div className="chat-caixa-wrapper">
+            <div
+              className="mensagens-jogo"
+              ref={chatBoxRef}
+              onScroll={handleChatScroll}
+            >
+              {mensagens.length === 0 ? (
+                <p className="mensagem-vazia">Aguardando novas mensagens no servidor...</p>
+              ) : (
+                mensagens.map((msg) => {
+                  const nickColor = adaptColorForTheme(msg.cor, temaClaro);
+                  const prefixColor = msg.corPrefixo
+                    ? adaptColorForTheme(msg.corPrefixo, temaClaro)
+                    : nickColor;
 
-                  {msg.tipo !== 'sistema' && msg.jogador && (
-                    <img
-                      src={`https://mc-heads.net/avatar/${encodeURIComponent(msg.jogador)}/20`}
-                      alt={msg.jogador}
-                      className="avatar-jogador"
-                      loading="lazy"
-                    />
-                  )}
+                  const exibirAvatar = msg.origem !== 'discord' && Boolean(msg.avatar);
 
-                  {msg.tipo === 'sistema' ? (
-                    <span className="texto-sistema">
-                      ⚡ <strong>{msg.jogador}</strong> {msg.texto}
-                    </span>
-                  ) : msg.tipo === 'acao' ? (
-                    <span className="texto-acao">
-                      * {msg.jogador} {msg.texto}
-                    </span>
-                  ) : (
-                    <>
-                      <span className="nome-jogador">&lt;{msg.jogador}&gt;</span>{' '}
-                      <span className="texto-mensagem">{msg.texto}</span>
-                    </>
-                  )}
-                </div>
-              ))
+                  const iconeSistema =
+                    msg.subtipo === 'join'
+                      ? '🟢'
+                      : msg.subtipo === 'leave'
+                        ? '🔴'
+                        : msg.subtipo === 'server_start'
+                          ? '🚀'
+                          : msg.subtipo === 'server_stop'
+                            ? '🛑'
+                            : '⚡';
+
+                  return (
+                    <div
+                      key={msg.id}
+                      className={`mensagem-linha tipo-${msg.tipo || 'chat'}`}
+                    >
+                      {msg.horario && (
+                        <span className="horario-msg">[{msg.horario}]</span>
+                      )}
+
+                      {exibirAvatar && (
+                        <img
+                          src={msg.avatar}
+                          alt={msg.jogador || 'Avatar'}
+                          className="avatar-jogador"
+                          loading="lazy"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                          }}
+                        />
+                      )}
+
+                      <div className="mensagem-conteudo">
+                        {msg.tipo === 'sistema' ? (
+                          <span className="texto-sistema">
+                            {iconeSistema}{' '}
+                            {msg.jogador && (
+                              <strong style={{ color: nickColor }}>{msg.jogador}</strong>
+                            )}{' '}
+                            {msg.texto}
+                          </span>
+                        ) : msg.tipo === 'conquista' ? (
+                          <span className="texto-conquista">
+                            🏆 <strong style={{ color: nickColor }}>{msg.jogador}</strong>{' '}
+                            {msg.texto}
+                          </span>
+                        ) : msg.tipo === 'acao' ? (
+                          <span className="texto-acao">
+                            * <strong style={{ color: nickColor }}>{msg.jogador}</strong>{' '}
+                            {renderFormattedSegments(msg.segmentos, msg.texto, temaClaro)}
+                          </span>
+                        ) : msg.tipo === 'evento' ? (
+                          <span className="texto-evento" style={{ color: nickColor }}>
+                            ✦ {renderFormattedSegments(msg.segmentos, msg.texto, temaClaro)}
+                          </span>
+                        ) : (
+                          <>
+                            {msg.prefixo && (
+                              <span
+                                className="prefixo-jogador"
+                                style={{ color: prefixColor }}
+                              >
+                                {msg.prefixo}
+                              </span>
+                            )}
+                            <span className="nome-jogador" style={{ color: nickColor }}>
+                              &lt;{msg.jogador}&gt;
+                            </span>{' '}
+                            <span className="texto-mensagem">
+                              {renderFormattedSegments(msg.segmentos, msg.texto, temaClaro)}
+                            </span>
+                          </>
+                        )}
+
+                        {Array.isArray(msg.anexos) && msg.anexos.length > 0 && (
+                          <div className="anexos-mensagem">
+                            {msg.anexos.map((anexo, i) =>
+                              anexo.isImage ? (
+                                <a
+                                  key={i}
+                                  href={anexo.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="anexo-imagem-link"
+                                >
+                                  <img
+                                    src={anexo.url}
+                                    alt={anexo.filename}
+                                    className="anexo-imagem"
+                                    loading="lazy"
+                                  />
+                                </a>
+                              ) : (
+                                <a
+                                  key={i}
+                                  href={anexo.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="anexo-arquivo"
+                                >
+                                  📎 {anexo.filename}
+                                </a>
+                              )
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {mostrarBotaoNovas && (
+              <button
+                type="button"
+                className="btn-novas-mensagens"
+                onClick={rolarParaFinal}
+              >
+                Novas mensagens ↓
+              </button>
             )}
           </div>
         </section>
@@ -203,7 +614,7 @@ function App() {
         <aside className="sidebar-discord">
           <div className="caixa-discord">
             <iframe
-              src="https://discord.com/widget?id=1126918817201786890&theme=dark"
+              src={`https://discord.com/widget?id=1126918817201786890&theme=${temaClaro ? 'light' : 'dark'}`}
               width="100%"
               height="400"
               allowTransparency="true"
@@ -213,18 +624,82 @@ function App() {
             ></iframe>
           </div>
           <a
-            href="https://discord.gg/midirismp"
+            href={DISCORD_INVITE_URL}
             target="_blank"
             rel="noreferrer"
             className="btn-discord"
           >
-            Entrar no Discord
+            <span>Jogue aqui!</span>
+            <IconeExterno />
           </a>
         </aside>
       </main>
 
-      <footer>
-        <p>site feito por: Lu - Msmp9</p>
+      {/* Barra lateral abrível na direita: Links relacionados */}
+      <div
+        className={`drawer-backdrop ${drawerAberto ? 'visivel' : ''}`}
+        onClick={() => setDrawerAberto(false)}
+        aria-hidden={!drawerAberto}
+      />
+      <aside
+        id="barra-links-relacionados"
+        className={`drawer-lateral ${drawerAberto ? 'aberto' : ''}`}
+        aria-label="Links relacionados"
+        aria-hidden={!drawerAberto}
+      >
+        <div className="drawer-topo">
+          <h3>Links relacionados</h3>
+          <button
+            type="button"
+            className="btn-fechar-drawer"
+            onClick={() => setDrawerAberto(false)}
+            aria-label="Fechar links relacionados"
+          >
+            ✕
+          </button>
+        </div>
+
+        <nav className="drawer-lista-links">
+          {LINKS_RELACIONADOS.map((item) => (
+            <a
+              key={item.url}
+              href={item.url}
+              target="_blank"
+              rel="noreferrer"
+              className="drawer-link-card"
+            >
+              <div className="drawer-link-texto">
+                <span className="drawer-link-titulo">{item.titulo}</span>
+                <span className="drawer-link-desc">{item.descricao}</span>
+              </div>
+              <span className="drawer-link-icone">
+                <IconeExterno />
+              </span>
+            </a>
+          ))}
+        </nav>
+      </aside>
+
+      <footer className="site-footer">
+        <div className="footer-interno">
+          <p className="footer-credito">site feito por: Lu - Msmp9</p>
+          <div className="footer-redes">
+            {REDES_SOCIAIS.map((rede) => (
+              <a
+                key={rede.nome}
+                href={rede.url}
+                target="_blank"
+                rel="noreferrer"
+                className="footer-rede-link"
+                aria-label={rede.nome}
+                title={rede.nome}
+              >
+                <IconeRedeSocial tipo={rede.tipo} />
+                <span>{rede.nome}</span>
+              </a>
+            ))}
+          </div>
+        </div>
       </footer>
     </div>
   );
