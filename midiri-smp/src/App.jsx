@@ -500,19 +500,6 @@ function App() {
                   const horarioAnterior = idx > 0 ? formatarHorarioCurto(mensagens[idx - 1]) : '';
                   const mostrarHorario = Boolean(horarioCurto) && horarioCurto !== horarioAnterior;
 
-                  const exibirAvatar = msg.origem !== 'discord' && Boolean(msg.avatar);
-
-                  const iconeSistema =
-                    msg.subtipo === 'join'
-                      ? '🟢'
-                      : msg.subtipo === 'leave'
-                        ? '🔴'
-                        : msg.subtipo === 'server_start'
-                          ? '🚀'
-                          : msg.subtipo === 'server_stop'
-                            ? '🛑'
-                            : '⚡';
-
                   return (
                     <div
                       key={msg.id}
@@ -524,22 +511,9 @@ function App() {
                         <span className="horario-msg horario-oculto" aria-hidden="true" />
                       )}
 
-                      {exibirAvatar && (
-                        <img
-                          src={msg.avatar}
-                          alt={msg.jogador || 'Avatar'}
-                          className="avatar-jogador"
-                          loading="lazy"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none';
-                          }}
-                        />
-                      )}
-
                       <div className="mensagem-conteudo">
                         {msg.tipo === 'sistema' ? (
                           <span className="texto-sistema">
-                            {iconeSistema}{' '}
                             {msg.jogador && (
                               <strong style={{ color: nickColor }}>{msg.jogador}</strong>
                             )}{' '}
@@ -547,7 +521,7 @@ function App() {
                           </span>
                         ) : msg.tipo === 'conquista' ? (
                           <span className="texto-conquista">
-                            🏆 <strong style={{ color: nickColor }}>{msg.jogador}</strong>{' '}
+                            <strong style={{ color: nickColor }}>{msg.jogador}</strong>{' '}
                             {msg.texto}
                           </span>
                         ) : msg.tipo === 'acao' ? (
@@ -557,7 +531,7 @@ function App() {
                           </span>
                         ) : msg.tipo === 'evento' ? (
                           <span className="texto-evento" style={{ color: nickColor }}>
-                            ✦ {renderFormattedSegments(msg.segmentos, msg.texto, temaClaro)}
+                            {renderFormattedSegments(msg.segmentos, msg.texto, temaClaro)}
                           </span>
                         ) : (
                           <>
@@ -604,7 +578,7 @@ function App() {
                                   rel="noreferrer"
                                   className="anexo-arquivo"
                                 >
-                                  📎 {anexo.filename}
+                                  {anexo.filename}
                                 </a>
                               )
                             )}

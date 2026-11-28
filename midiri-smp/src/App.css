@@ -505,15 +505,6 @@ body {
   opacity: 0;
 }
 
-.avatar-jogador {
-  width: 19px;
-  height: 19px;
-  border-radius: 4px;
-  image-rendering: pixelated;
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
 .mensagem-conteudo {
   flex: 1;
   min-width: 0;
