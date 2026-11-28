@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { kineticChatService } from './server/kineticChat.js';
+import { handleApiRequest, startBackendServices } from './server/apiRouter.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -22,9 +22,9 @@ const MIME_TYPES = {
 };
 
 const server = http.createServer((req, res) => {
-  // 1. Rotas da API do Chat (/api/chat/stream e /api/chat/history)
-  if (req.url?.startsWith('/api/chat')) {
-    const handled = kineticChatService.handleRequest(req, res);
+  // 1. Rotas da API (/api/chat/* e /api/server/*)
+  if (req.url?.startsWith('/api/')) {
+    const handled = handleApiRequest(req, res);
     if (handled) return;
   }
 
@@ -53,6 +53,6 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, () => {
-  kineticChatService.start();
+  startBackendServices();
   console.log(`Servidor Midiri SMP rodando em http://localhost:${PORT}`);
 });

@@ -1,25 +1,25 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
-import { kineticChatService } from './server/kineticChat.js';
+import { handleApiRequest, startBackendServices } from './server/apiRouter.js';
 
-function kineticChatPlugin() {
+function midiriApiPlugin() {
   return {
-    name: 'kinetic-chat-api',
+    name: 'midiri-smp-api',
     configureServer(server) {
-      kineticChatService.start();
+      startBackendServices();
       server.middlewares.use((req, res, next) => {
-        if (req.url?.startsWith('/api/chat')) {
-          kineticChatService.handleRequest(req, res, next);
+        if (req.url?.startsWith('/api/')) {
+          handleApiRequest(req, res, next);
           return;
         }
         next();
       });
     },
     configurePreviewServer(server) {
-      kineticChatService.start();
+      startBackendServices();
       server.middlewares.use((req, res, next) => {
-        if (req.url?.startsWith('/api/chat')) {
-          kineticChatService.handleRequest(req, res, next);
+        if (req.url?.startsWith('/api/')) {
+          handleApiRequest(req, res, next);
           return;
         }
         next();
@@ -30,5 +30,5 @@ function kineticChatPlugin() {
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), kineticChatPlugin()],
+  plugins: [react(), midiriApiPlugin()],
 });

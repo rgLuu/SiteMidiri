@@ -1,0 +1,10 @@
+{
+  "_comentario": "Opcional: fixe cores em HEX (#RRGGBB) para nicks ou prefixos específicos se o mod de chat não enviar a cor para o Discord. O arquivo recarrega automaticamente.",
+  "players": {},
+  "prefixes": {
+    "admin": "#ff5555",
+    "mod": "#55ff55",
+    "vip": "#ffaa00",
+    "staff": "#ff55ff"
+  }
+}
