@@ -2,6 +2,11 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.5.2] - 2026-11-30
+- Painel **Top de Mensagens** ocultado temporariamente via flag (`MOSTRAR_TOP_MENSAGENS`), mantendo o backend ativo.
+- Removido o botão **Wiki** da barra lateral **Links relacionados**.
+- Ocultadas as mensagens de conquistas/progressos (advancements) no chat do jogo.
+
 ## [v0.5.1] - 2026-11-30
 - Correção no alinhamento do header para impedir que os botões saiam da barra em diferentes telas e resoluções.
 - Ajuste no botão de ocultar menus para manter o blur suave e a proporção original (`cover`) do mapa de fundo.
