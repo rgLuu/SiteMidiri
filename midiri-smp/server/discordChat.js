@@ -184,6 +184,15 @@ function isIgnoredServerNotice(text) {
     return true;
   }
 
+  // Ignora mensagens de conquistas / progressos / desafios (com ou sem nick antes)
+  if (
+    /\b(?:has made the advancement|has completed the challenge|has reached the goal|fez o progresso|completou o desafio|alcançou a meta)\b/i.test(
+      clean
+    )
+  ) {
+    return true;
+  }
+
   return false;
 }
 
@@ -528,33 +537,9 @@ export function parseDiscordMessage(rawMessage, options = {}) {
       };
     }
 
-    // Conquista / progresso em embed
-    const adv = detectAdvancement(authorName || title || description);
-    if (adv) {
-      const identity = parsePlayerIdentity(adv.jogadorRaw);
-      const cor = resolveNickColor({
-        explicitNickColor: identity.nickColor,
-        mcUsername: identity.mcUsername,
-        displayName: identity.displayName,
-        embedColor,
-        guildLookup,
-        overrides,
-      });
-      return {
-        id: `dc-${discordId}`,
-        discordId,
-        tipo: 'conquista',
-        origem: 'minecraft',
-        horario,
-        timestamp,
-        jogador: identity.displayName,
-        mcUsername: identity.mcUsername,
-        cor,
-        avatar: embed.author?.icon_url || getMinecraftHeadUrl(identity.mcUsername),
-        texto: adv.texto,
-        segmentos: [],
-        anexos: [],
-      };
+    // Conquistas / progressos são ocultados no chat do site
+    if (detectAdvancement(authorName || title || description)) {
+      return null;
     }
 
     // Chat em modo Embed (embed.author.name = jogador, embed.description = mensagem)
@@ -812,31 +797,9 @@ export function parseDiscordMessage(rawMessage, options = {}) {
     };
   }
 
-  const adv = detectAdvancement(rawContent);
-  if (adv) {
-    const identity = parsePlayerIdentity(adv.jogadorRaw);
-    const cor = resolveNickColor({
-      explicitNickColor: identity.nickColor,
-      mcUsername: identity.mcUsername,
-      displayName: identity.displayName,
-      guildLookup,
-      overrides,
-    });
-    return {
-      id: `dc-${discordId}`,
-      discordId,
-      tipo: 'conquista',
-      origem: 'minecraft',
-      horario,
-      timestamp,
-      jogador: identity.displayName,
-      mcUsername: identity.mcUsername,
-      cor,
-      avatar: getMinecraftHeadUrl(identity.mcUsername),
-      texto: adv.texto,
-      segmentos: [],
-      anexos: [],
-    };
+  // Conquistas / progressos são ocultados no chat do site
+  if (detectAdvancement(rawContent)) {
+    return null;
   }
 
   const plainChat = parsePlainBotChat(rawContent);
@@ -1817,14 +1780,6 @@ class DiscordChatService {
         corPrefixo: null,
         cor: '#bd93f9',
         texto: 'Achei uma caverna gigante de ametista!!',
-      },
-      {
-        tipo: 'conquista',
-        origem: 'minecraft',
-        jogador: 'Lu',
-        mcUsername: 'Lu',
-        cor: '#ff79c6',
-        texto: 'conquistou [Diamantes!]',
       },
     ];
 

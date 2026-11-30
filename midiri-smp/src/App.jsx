@@ -17,11 +17,6 @@ const LINKS_RELACIONADOS = [
     descricao: 'Mapas interativos e mesa de RPG',
     url: 'https://rpg-archive.yg.net.br/entrar?redirectTo=%2Fmundos%2F5922c662-279a-4402-9994-0c11521b0517%2Fmapas%2F5',
   },
-  {
-    titulo: 'Wiki',
-    descricao: 'Enciclopédia oficial do Midiri SMP',
-    url: 'https://midiri-smp.fandom.com/pt-br/wiki/Midiri_SMP_Wiki',
-  },
 ];
 
 const REDES_SOCIAIS = [
