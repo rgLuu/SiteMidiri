@@ -2,6 +2,12 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.5] - 2026-11-30
+- Rota protegida `POST /api/bot/sync` e `GET /api/bot/stats` com atualização em tempo real via SSE para sincronizar o ranking de **Top de Mensagens** do bot em Python.
+- Novo painel **Top de Mensagens** no site com pódio, cores de cargo, avatares e expansão de lista.
+- Botão no header para ocultar todos os menus e visualizar o mapa de Midiri em tela cheia (`Esc` ou botão flutuante para restaurar).
+- Ajustes de responsividade para telas Ultrawide/4K, desktop, notebooks, tablets e celulares.
+
 ## [v0.4] - 2026-11-28
 - Filtro no chat para exibir apenas mensagens do chat `[Geral]` vindas do jogo (removendo a tag `[Geral]` na exibição).
 - Mensagens locais (sem prefixo ou `[Local]`), `[Wisp]`/`[Whisp]`/`[Whisper]` e avisos de essência de itens dropados sendo reabsorvida agora são ignorados.
