@@ -2,6 +2,10 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.5.1] - 2026-11-30
+- Correção no alinhamento do header para impedir que os botões saiam da barra em diferentes telas e resoluções.
+- Ajuste no botão de ocultar menus para manter o blur suave e a proporção original (`cover`) do mapa de fundo.
+
 ## [v0.5] - 2026-11-30
 - Rota protegida `POST /api/bot/sync` e `GET /api/bot/stats` com atualização em tempo real via SSE para sincronizar o ranking de **Top de Mensagens** do bot em Python.
 - Novo painel **Top de Mensagens** no site com pódio, cores de cargo, avatares e expansão de lista.
