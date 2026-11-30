@@ -3,6 +3,9 @@ import './App.css';
 
 const DISCORD_INVITE_URL = 'https://discord.gg/midirismp';
 
+// Altere para true quando quiser exibir novamente o painel "Top de Mensagens" do bot
+const MOSTRAR_TOP_MENSAGENS = false;
+
 const LINKS_RELACIONADOS = [
   {
     titulo: 'Catálogo de Edda',
@@ -701,7 +704,8 @@ function App() {
           </aside>
         </div>
 
-        {/* Visualizador do Bot em Python: Top de Mensagens */}
+        {/* Visualizador do Bot em Python: Top de Mensagens (oculto via flag MOSTRAR_TOP_MENSAGENS) */}
+        {MOSTRAR_TOP_MENSAGENS && (
         <section className="painel-top-mensagens" aria-label="Top de mensagens do Discord">
           <div className="top-mensagens-topo">
             <div className="top-mensagens-titulo-grupo">
@@ -788,6 +792,7 @@ function App() {
             </>
           )}
         </section>
+        )}
       </main>
 
       {/* Barra lateral abrível na direita: Links relacionados */}
