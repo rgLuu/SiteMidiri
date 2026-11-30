@@ -62,6 +62,9 @@ export function loadEnvConfig() {
     // Keep-Alive (Render define RENDER_EXTERNAL_URL automaticamente em produção)
     KEEP_ALIVE_URL: process.env.KEEP_ALIVE_URL || process.env.RENDER_EXTERNAL_URL || '',
     KEEP_ALIVE_INTERVAL_MS: parseNumber(process.env.KEEP_ALIVE_INTERVAL_MS, 14 * 60 * 1000),
+
+    // Sincronização com Bot em Python (Push via POST /api/bot/sync)
+    BOT_SYNC_SECRET: process.env.BOT_SYNC_SECRET || '',
   };
 
   if (fs.existsSync(ENV_PATH)) {

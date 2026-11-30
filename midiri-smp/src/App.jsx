@@ -5,14 +5,19 @@ const DISCORD_INVITE_URL = 'https://discord.gg/midirismp';
 
 const LINKS_RELACIONADOS = [
   {
-    titulo: 'Sistema de Edda',
-    descricao: 'Catálogo médico, plantas, bestiários, relatórios e mais.',
+    titulo: 'Catálogo de Edda',
+    descricao: 'Explore registros e entradas do universo',
     url: 'https://agnesgb.pythonanywhere.com/',
   },
   {
-    titulo: 'Aquele que Observa',
-    descricao: 'Crie mapas, personagens, histórias, tudo para o seu RPG!',
+    titulo: 'Aquele que Observa (Map maker e Tabletop)',
+    descricao: 'Mapas interativos e mesa de RPG',
     url: 'https://rpg-archive.yg.net.br/entrar?redirectTo=%2Fmundos%2F5922c662-279a-4402-9994-0c11521b0517%2Fmapas%2F5',
+  },
+  {
+    titulo: 'Wiki',
+    descricao: 'Enciclopédia oficial do Midiri SMP',
+    url: 'https://midiri-smp.fandom.com/pt-br/wiki/Midiri_SMP_Wiki',
   },
 ];
 
@@ -28,7 +33,7 @@ const REDES_SOCIAIS = [
 // ==========================================
 function IconeSol() {
   return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="4" />
       <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
     </svg>
@@ -37,8 +42,27 @@ function IconeSol() {
 
 function IconeLua() {
   return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+    </svg>
+  );
+}
+
+function IconeOlho() {
+  return (
+    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+function IconeOlhoFechado() {
+  return (
+    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+      <line x1="1" y1="1" x2="23" y2="23" />
     </svg>
   );
 }
@@ -93,7 +117,7 @@ function IconeRedeSocial({ tipo }) {
 }
 
 // ==========================================
-// AUXILIAR: Garante boa leitura das cores dos nicks no tema claro e escuro
+// AUXILIARES
 // ==========================================
 function adaptColorForTheme(hexColor, isLightTheme) {
   if (!hexColor || !/^#[0-9a-fA-F]{6}$/.test(hexColor)) {
@@ -143,6 +167,10 @@ function formatarHorarioCurto(msg) {
   return '';
 }
 
+function formatarNumero(valor) {
+  return Number(valor || 0).toLocaleString('pt-BR');
+}
+
 function renderFormattedSegments(segmentos, textoFallback, temaClaro) {
   if (!Array.isArray(segmentos) || segmentos.length === 0) {
     return textoFallback;
@@ -173,6 +201,8 @@ function App() {
   // ==========================================
   const [temaClaro, setTemaClaro] = useState(false);
   const [drawerAberto, setDrawerAberto] = useState(false);
+  const [uiOculta, setUiOculta] = useState(false);
+  const [expandirTop, setExpandirTop] = useState(false);
   const [mostrarBotaoNovas, setMostrarBotaoNovas] = useState(false);
 
   const [mensagens, setMensagens] = useState([
@@ -213,6 +243,14 @@ function App() {
     error: null,
   });
 
+  const [botStats, setBotStats] = useState({
+    synced: false,
+    topMessages: [],
+    totalMessages: 0,
+    periodLabel: 'Geral',
+    updatedAt: null,
+  });
+
   const chatBoxRef = useRef(null);
   const autoScrollRef = useRef(true);
 
@@ -236,6 +274,9 @@ function App() {
         }
         if (data.serverStatus) {
           setStatusServidor(data.serverStatus);
+        }
+        if (data.botStats) {
+          setBotStats(data.botStats);
         }
       } catch {
         setStatusConexao({
@@ -265,6 +306,9 @@ function App() {
             if (payload.serverStatus) {
               setStatusServidor(payload.serverStatus);
             }
+            if (payload.botStats) {
+              setBotStats(payload.botStats);
+            }
           } else if (payload.type === 'reset') {
             setMensagens(payload.messages || []);
           } else if (payload.type === 'message' && payload.message) {
@@ -288,6 +332,8 @@ function App() {
             setStatusConexao(payload.status);
           } else if (payload.type === 'server_status' && payload.serverStatus) {
             setStatusServidor(payload.serverStatus);
+          } else if (payload.type === 'bot_stats' && payload.botStats) {
+            setBotStats(payload.botStats);
           }
         } catch {
           // Ignora pacotes malformados
@@ -335,16 +381,19 @@ function App() {
   }, [mensagens]);
 
   // ==========================================
-  // EFEITO 3: Fecha a barra lateral com a tecla Escape
+  // EFEITO 3: Tecla Escape fecha drawer ou restaura menus
   // ==========================================
   useEffect(() => {
-    if (!drawerAberto) return undefined;
+    if (!drawerAberto && !uiOculta) return undefined;
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') setDrawerAberto(false);
+      if (e.key === 'Escape') {
+        if (drawerAberto) setDrawerAberto(false);
+        if (uiOculta) setUiOculta(false);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [drawerAberto]);
+  }, [drawerAberto, uiOculta]);
 
   const rolarParaFinal = () => {
     const el = chatBoxRef.current;
@@ -354,8 +403,13 @@ function App() {
     setMostrarBotaoNovas(false);
   };
 
+  const alternarModoMapa = () => {
+    setDrawerAberto(false);
+    setUiOculta((prev) => !prev);
+  };
+
   // ==========================================
-  // AUXILIARES DE STATUS (Chat + Servidor)
+  // AUXILIARES DE STATUS (Chat + Servidor + Bot)
   // ==========================================
   const obterBadgeChat = () => {
     if (statusConexao.mode === 'ao_vivo') {
@@ -372,33 +426,18 @@ function App() {
 
   const obterInfoEstadoServidor = () => {
     if (statusServidor.state === 'online' || statusServidor.online) {
-      return {
-        classe: 'srv-online',
-        rotulo: 'Online',
-      };
+      return { classe: 'srv-online', rotulo: 'Online' };
     }
     if (statusServidor.state === 'starting') {
-      return {
-        classe: 'srv-starting',
-        rotulo: 'Iniciando...',
-      };
+      return { classe: 'srv-starting', rotulo: 'Iniciando...' };
     }
     if (statusServidor.state === 'stopping') {
-      return {
-        classe: 'srv-starting',
-        rotulo: 'Desligando...',
-      };
+      return { classe: 'srv-starting', rotulo: 'Desligando...' };
     }
     if (statusServidor.state === 'offline') {
-      return {
-        classe: 'srv-offline',
-        rotulo: 'Offline',
-      };
+      return { classe: 'srv-offline', rotulo: 'Offline' };
     }
-    return {
-      classe: 'srv-verificando',
-      rotulo: 'Verificando...',
-    };
+    return { classe: 'srv-verificando', rotulo: 'Verificando...' };
   };
 
   const badgeChat = obterBadgeChat();
@@ -413,26 +452,59 @@ function App() {
       ? `Online: ${playerList.map((p) => p.name).join(', ')}`
       : undefined;
 
+  const topMessages = Array.isArray(botStats?.topMessages) ? botStats.topMessages : [];
+  const maxMensagensTop = topMessages.length > 0 ? Math.max(1, topMessages[0].messages) : 1;
+  const topVisivel = expandirTop ? topMessages : topMessages.slice(0, 10);
+  const horaAtualizacaoBot = botStats?.updatedAt
+    ? formatarHorarioCurto({ timestamp: botStats.updatedAt })
+    : '';
+
   // ==========================================
   // RENDERIZAÇÃO (O Visual)
   // ==========================================
   return (
-    <div className={`app-wrapper ${temaClaro ? 'tema-claro' : ''}`}>
-      {/* Fundo sutil com o mapa de Midiri */}
-      <div className="mapa-fundo" aria-hidden="true" />
+    <div className={`app-wrapper ${temaClaro ? 'tema-claro' : ''} ${uiOculta ? 'ui-oculta' : ''}`}>
+      {/* Fundo com o mapa de Midiri (fica 100% visível ao ocultar menus) */}
+      <div className={`mapa-fundo ${uiOculta ? 'modo-mapa' : ''}`} aria-hidden="true" />
+
+      {/* Botão flutuante para restaurar os menus quando estiver vendo o mapa */}
+      {uiOculta && (
+        <button
+          type="button"
+          className="btn-mostrar-menus"
+          onClick={alternarModoMapa}
+          aria-label="Mostrar menus novamente"
+          title="Mostrar menus (Esc)"
+        >
+          <IconeOlhoFechado />
+          <span>Mostrar menus</span>
+        </button>
+      )}
 
       <header className="site-header">
         <div className="header-interno">
-          <button
-            id="btn-tema"
-            type="button"
-            className="btn-icone-header"
-            onClick={() => setTemaClaro(!temaClaro)}
-            aria-label={temaClaro ? 'Mudar para tema escuro' : 'Mudar para tema claro'}
-            title={temaClaro ? 'Tema Claro (clique para Escuro)' : 'Tema Escuro (clique para Claro)'}
-          >
-            {temaClaro ? <IconeSol /> : <IconeLua />}
-          </button>
+          <div className="header-acoes-esquerda">
+            <button
+              id="btn-tema"
+              type="button"
+              className="btn-icone-header"
+              onClick={() => setTemaClaro(!temaClaro)}
+              aria-label={temaClaro ? 'Mudar para tema escuro' : 'Mudar para tema claro'}
+              title={temaClaro ? 'Tema Claro (clique para Escuro)' : 'Tema Escuro (clique para Claro)'}
+            >
+              {temaClaro ? <IconeSol /> : <IconeLua />}
+            </button>
+
+            <button
+              type="button"
+              className="btn-icone-header"
+              onClick={alternarModoMapa}
+              aria-label="Ocultar menus para ver o mapa de fundo"
+              title="Ocultar menus e ver o fundo"
+            >
+              <IconeOlho />
+            </button>
+          </div>
 
           <div className="logo-container">
             <img src="/midiri-logo.png" alt="Midiri SMP" className="logo" />
@@ -451,181 +523,271 @@ function App() {
         </div>
       </header>
 
-      <main className="container">
-        {/* Lado Esquerdo: Chat + Status concentrados (70%) */}
-        <section className="chat-jogo">
-          <div className="chat-topo">
-            <div className="chat-servidor-titulo">
-              <h2>Servidor</h2>
-              <span className={`badge-servidor ${infoServidor.classe}`}>
-                <span className={`led-status ${infoServidor.classe}`} aria-hidden="true" />
-                {infoServidor.rotulo}
-              </span>
-              <span
-                className="contador-players-inline"
-                title={listaNomesTooltip || 'Jogadores online no servidor'}
+      <main className="conteudo-principal">
+        <div className="container">
+          {/* Lado Esquerdo: Chat + Status concentrados */}
+          <section className="chat-jogo">
+            <div className="chat-topo">
+              <div className="chat-servidor-titulo">
+                <h2>Servidor</h2>
+                <span className={`badge-servidor ${infoServidor.classe}`}>
+                  <span className={`led-status ${infoServidor.classe}`} aria-hidden="true" />
+                  {infoServidor.rotulo}
+                </span>
+                <span
+                  className="contador-players-inline"
+                  title={listaNomesTooltip || 'Jogadores online no servidor'}
+                >
+                  {playersOnlineFmt}/{playersMaxFmt}
+                </span>
+              </div>
+
+              <div className="chat-live-grupo">
+                <span className="chat-subtitulo">Chat</span>
+                <span className={`badge-status ${badgeChat.classe}`}>{badgeChat.texto}</span>
+              </div>
+            </div>
+
+            {statusConexao.error && (
+              <div className="aviso-status">
+                <small>{statusConexao.error}</small>
+              </div>
+            )}
+
+            <div className="chat-caixa-wrapper">
+              <div
+                className="mensagens-jogo"
+                ref={chatBoxRef}
+                onScroll={handleChatScroll}
               >
-                {playersOnlineFmt}/{playersMaxFmt}
-              </span>
-            </div>
+                {mensagens.length === 0 ? (
+                  <p className="mensagem-vazia">Aguardando novas mensagens no servidor...</p>
+                ) : (
+                  mensagens.map((msg, idx) => {
+                    const nickColor = adaptColorForTheme(msg.cor, temaClaro);
+                    const prefixColor = msg.corPrefixo
+                      ? adaptColorForTheme(msg.corPrefixo, temaClaro)
+                      : nickColor;
 
-            <div className="chat-live-grupo">
-              <span className="chat-subtitulo">Chat</span>
-              <span className={`badge-status ${badgeChat.classe}`}>{badgeChat.texto}</span>
-            </div>
-          </div>
+                    const horarioCurto = formatarHorarioCurto(msg);
+                    const horarioAnterior = idx > 0 ? formatarHorarioCurto(mensagens[idx - 1]) : '';
+                    const mostrarHorario = Boolean(horarioCurto) && horarioCurto !== horarioAnterior;
 
-          {statusConexao.error && (
-            <div className="aviso-status">
-              <small>{statusConexao.error}</small>
-            </div>
-          )}
-
-          <div className="chat-caixa-wrapper">
-            <div
-              className="mensagens-jogo"
-              ref={chatBoxRef}
-              onScroll={handleChatScroll}
-            >
-              {mensagens.length === 0 ? (
-                <p className="mensagem-vazia">Aguardando novas mensagens no servidor...</p>
-              ) : (
-                mensagens.map((msg, idx) => {
-                  const nickColor = adaptColorForTheme(msg.cor, temaClaro);
-                  const prefixColor = msg.corPrefixo
-                    ? adaptColorForTheme(msg.corPrefixo, temaClaro)
-                    : nickColor;
-
-                  const horarioCurto = formatarHorarioCurto(msg);
-                  const horarioAnterior = idx > 0 ? formatarHorarioCurto(mensagens[idx - 1]) : '';
-                  const mostrarHorario = Boolean(horarioCurto) && horarioCurto !== horarioAnterior;
-
-                  return (
-                    <div
-                      key={msg.id}
-                      className={`mensagem-linha tipo-${msg.tipo || 'chat'}`}
-                    >
-                      {mostrarHorario ? (
-                        <span className="horario-msg">{horarioCurto}</span>
-                      ) : (
-                        <span className="horario-msg horario-oculto" aria-hidden="true" />
-                      )}
-
-                      <div className="mensagem-conteudo">
-                        {msg.tipo === 'sistema' ? (
-                          <span className="texto-sistema">
-                            {msg.jogador && (
-                              <strong style={{ color: nickColor }}>{msg.jogador}</strong>
-                            )}{' '}
-                            {msg.texto}
-                          </span>
-                        ) : msg.tipo === 'conquista' ? (
-                          <span className="texto-conquista">
-                            <strong style={{ color: nickColor }}>{msg.jogador}</strong>{' '}
-                            {msg.texto}
-                          </span>
-                        ) : msg.tipo === 'acao' ? (
-                          <span className="texto-acao">
-                            * <strong style={{ color: nickColor }}>{msg.jogador}</strong>{' '}
-                            {renderFormattedSegments(msg.segmentos, msg.texto, temaClaro)}
-                          </span>
-                        ) : msg.tipo === 'evento' ? (
-                          <span className="texto-evento" style={{ color: nickColor }}>
-                            {renderFormattedSegments(msg.segmentos, msg.texto, temaClaro)}
-                          </span>
+                    return (
+                      <div
+                        key={msg.id}
+                        className={`mensagem-linha tipo-${msg.tipo || 'chat'}`}
+                      >
+                        {mostrarHorario ? (
+                          <span className="horario-msg">{horarioCurto}</span>
                         ) : (
-                          <>
-                            {msg.prefixo && (
-                              <span
-                                className="prefixo-jogador"
-                                style={{ color: prefixColor }}
-                              >
-                                {msg.prefixo}
-                              </span>
-                            )}
-                            <span className="nome-jogador" style={{ color: nickColor }}>
-                              &lt;{msg.jogador}&gt;
-                            </span>{' '}
-                            <span className="texto-mensagem">
+                          <span className="horario-msg horario-oculto" aria-hidden="true" />
+                        )}
+
+                        <div className="mensagem-conteudo">
+                          {msg.tipo === 'sistema' ? (
+                            <span className="texto-sistema">
+                              {msg.jogador && (
+                                <strong style={{ color: nickColor }}>{msg.jogador}</strong>
+                              )}{' '}
+                              {msg.texto}
+                            </span>
+                          ) : msg.tipo === 'conquista' ? (
+                            <span className="texto-conquista">
+                              <strong style={{ color: nickColor }}>{msg.jogador}</strong>{' '}
+                              {msg.texto}
+                            </span>
+                          ) : msg.tipo === 'acao' ? (
+                            <span className="texto-acao">
+                              * <strong style={{ color: nickColor }}>{msg.jogador}</strong>{' '}
                               {renderFormattedSegments(msg.segmentos, msg.texto, temaClaro)}
                             </span>
-                          </>
-                        )}
+                          ) : msg.tipo === 'evento' ? (
+                            <span className="texto-evento" style={{ color: nickColor }}>
+                              {renderFormattedSegments(msg.segmentos, msg.texto, temaClaro)}
+                            </span>
+                          ) : (
+                            <>
+                              {msg.prefixo && (
+                                <span
+                                  className="prefixo-jogador"
+                                  style={{ color: prefixColor }}
+                                >
+                                  {msg.prefixo}
+                                </span>
+                              )}
+                              <span className="nome-jogador" style={{ color: nickColor }}>
+                                &lt;{msg.jogador}&gt;
+                              </span>{' '}
+                              <span className="texto-mensagem">
+                                {renderFormattedSegments(msg.segmentos, msg.texto, temaClaro)}
+                              </span>
+                            </>
+                          )}
 
-                        {Array.isArray(msg.anexos) && msg.anexos.length > 0 && (
-                          <div className="anexos-mensagem">
-                            {msg.anexos.map((anexo, i) =>
-                              anexo.isImage ? (
-                                <a
-                                  key={i}
-                                  href={anexo.url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="anexo-imagem-link"
-                                >
-                                  <img
-                                    src={anexo.url}
-                                    alt={anexo.filename}
-                                    className="anexo-imagem"
-                                    loading="lazy"
-                                  />
-                                </a>
-                              ) : (
-                                <a
-                                  key={i}
-                                  href={anexo.url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="anexo-arquivo"
-                                >
-                                  {anexo.filename}
-                                </a>
-                              )
-                            )}
-                          </div>
-                        )}
+                          {Array.isArray(msg.anexos) && msg.anexos.length > 0 && (
+                            <div className="anexos-mensagem">
+                              {msg.anexos.map((anexo, i) =>
+                                anexo.isImage ? (
+                                  <a
+                                    key={i}
+                                    href={anexo.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="anexo-imagem-link"
+                                  >
+                                    <img
+                                      src={anexo.url}
+                                      alt={anexo.filename}
+                                      className="anexo-imagem"
+                                      loading="lazy"
+                                    />
+                                  </a>
+                                ) : (
+                                  <a
+                                    key={i}
+                                    href={anexo.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="anexo-arquivo"
+                                  >
+                                    {anexo.filename}
+                                  </a>
+                                )
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })
+                    );
+                  })
+                )}
+              </div>
+
+              {mostrarBotaoNovas && (
+                <button
+                  type="button"
+                  className="btn-novas-mensagens"
+                  onClick={rolarParaFinal}
+                >
+                  Novas mensagens ↓
+                </button>
+              )}
+            </div>
+          </section>
+
+          {/* Lado Direito: Discord */}
+          <aside className="sidebar-discord">
+            <div className="caixa-discord">
+              <iframe
+                src={`https://discord.com/widget?id=1126918817201786890&theme=${temaClaro ? 'light' : 'dark'}`}
+                width="100%"
+                height="410"
+                allowTransparency="true"
+                frameBorder="0"
+                sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts"
+                title="Widget do Discord"
+              ></iframe>
+            </div>
+            <a
+              href={DISCORD_INVITE_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="btn-discord"
+            >
+              <span>Jogue aqui!</span>
+              <IconeExterno />
+            </a>
+          </aside>
+        </div>
+
+        {/* Visualizador do Bot em Python: Top de Mensagens */}
+        <section className="painel-top-mensagens" aria-label="Top de mensagens do Discord">
+          <div className="top-mensagens-topo">
+            <div className="top-mensagens-titulo-grupo">
+              <h2>Top de Mensagens</h2>
+              {botStats?.periodLabel && (
+                <span className="pill-roxo">{botStats.periodLabel}</span>
               )}
             </div>
 
-            {mostrarBotaoNovas && (
-              <button
-                type="button"
-                className="btn-novas-mensagens"
-                onClick={rolarParaFinal}
-              >
-                Novas mensagens ↓
-              </button>
-            )}
+            <div className="top-mensagens-meta">
+              {botStats?.synced && botStats.totalMessages > 0 && (
+                <span className="pill-meta">
+                  {formatarNumero(botStats.totalMessages)} mensagens no total
+                </span>
+              )}
+              {horaAtualizacaoBot && (
+                <span className="pill-meta">Atualizado às {horaAtualizacaoBot}</span>
+              )}
+            </div>
           </div>
-        </section>
 
-        {/* Lado Direito: Discord (30%) */}
-        <aside className="sidebar-discord">
-          <div className="caixa-discord">
-            <iframe
-              src={`https://discord.com/widget?id=1126918817201786890&theme=${temaClaro ? 'light' : 'dark'}`}
-              width="100%"
-              height="400"
-              allowTransparency="true"
-              frameBorder="0"
-              sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts"
-              title="Widget do Discord"
-            ></iframe>
-          </div>
-          <a
-            href={DISCORD_INVITE_URL}
-            target="_blank"
-            rel="noreferrer"
-            className="btn-discord"
-          >
-            <span>Jogue aqui!</span>
-            <IconeExterno />
-          </a>
-        </aside>
+          {topMessages.length === 0 ? (
+            <div className="top-mensagens-vazio">
+              <p>Aguardando sincronização do bot do Discord...</p>
+            </div>
+          ) : (
+            <>
+              <ol className="lista-top-mensagens">
+                {topVisivel.map((item, idx) => {
+                  const pos = item.position || idx + 1;
+                  const pct = Math.max(4, Math.round((item.messages / maxMensagensTop) * 100));
+                  const rankClasse =
+                    pos === 1 ? 'rank-1' : pos === 2 ? 'rank-2' : pos === 3 ? 'rank-3' : '';
+                  const corNome = item.color ? adaptColorForTheme(item.color, temaClaro) : undefined;
+
+                  return (
+                    <li key={item.userId || `${pos}-${item.name}`} className={`item-top-msg ${rankClasse}`}>
+                      <span className={`badge-posicao ${rankClasse}`}>#{pos}</span>
+
+                      {item.avatar && (
+                        <img
+                          src={item.avatar}
+                          alt={item.name}
+                          className="avatar-top-msg"
+                          loading="lazy"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                          }}
+                        />
+                      )}
+
+                      <div className="top-msg-info">
+                        <div className="top-msg-linha-texto">
+                          <span className="top-msg-nome" style={corNome ? { color: corNome } : undefined}>
+                            {item.name}
+                          </span>
+                          <span className="top-msg-contagem">
+                            {formatarNumero(item.messages)}{' '}
+                            <small>{item.messages === 1 ? 'msg' : 'msgs'}</small>
+                          </span>
+                        </div>
+                        <div className="top-msg-barra">
+                          <div className="top-msg-barra-fill" style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+
+              {topMessages.length > 10 && (
+                <div className="top-mensagens-acoes">
+                  <button
+                    type="button"
+                    className="btn-expandir-top"
+                    onClick={() => setExpandirTop((prev) => !prev)}
+                  >
+                    {expandirTop
+                      ? 'Mostrar Top 10'
+                      : `Ver todos (${topMessages.length})`}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </section>
       </main>
 
       {/* Barra lateral abrível na direita: Links relacionados */}

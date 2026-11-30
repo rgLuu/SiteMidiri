@@ -1,17 +1,19 @@
+import { botStatsService } from './botStats.js';
 import { discordChatService } from './discordChat.js';
 import { serverStatusService } from './serverStatus.js';
 
 let wired = false;
 
 /**
- * Conecta o serviço de chat (MC2Discord) com o serviço de status do servidor,
- * iniciando ambos uma única vez e compartilhando eventos pelo mesmo SSE stream.
+ * Conecta os serviços de chat (MC2Discord), status do servidor e estatísticas do bot Python,
+ * iniciando todos uma única vez e compartilhando eventos pelo mesmo SSE stream.
  */
 export function startBackendServices() {
   if (!wired) {
     wired = true;
 
     discordChatService.setServerStatusProvider(() => serverStatusService.getStatus());
+    discordChatService.setBotStatsProvider(() => botStatsService.getStats());
 
     discordChatService.onChannelTopic((topic) => {
       serverStatusService.applyDiscordTopic(topic);
@@ -27,6 +29,13 @@ export function startBackendServices() {
         serverStatus: nextStatus,
       });
     });
+
+    botStatsService.onUpdate((nextBotStats) => {
+      discordChatService.broadcastExternal({
+        type: 'bot_stats',
+        botStats: nextBotStats,
+      });
+    });
   }
 
   discordChatService.start();
@@ -34,7 +43,7 @@ export function startBackendServices() {
 }
 
 /**
- * Roteador HTTP para /api/health, /api/chat/* e /api/server/*
+ * Roteador HTTP para /api/health, /api/chat/*, /api/server/* e /api/bot/*
  */
 export function handleApiRequest(req, res, next) {
   const url = new URL(req.url || '/', 'http://localhost');
@@ -66,6 +75,10 @@ export function handleApiRequest(req, res, next) {
 
   if (req.url?.startsWith('/api/server')) {
     return serverStatusService.handleRequest(req, res, next);
+  }
+
+  if (req.url?.startsWith('/api/bot')) {
+    return botStatsService.handleRequest(req, res, next);
   }
 
   if (typeof next === 'function') {
