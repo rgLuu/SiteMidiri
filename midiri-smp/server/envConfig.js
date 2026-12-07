@@ -65,6 +65,12 @@ export function loadEnvConfig() {
 
     // Sincronização com Bot em Python (Push via POST /api/bot/sync)
     BOT_SYNC_SECRET: process.env.BOT_SYNC_SECRET || '',
+
+    // Autenticação Administrativa (Google OAuth2)
+    GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID || '',
+    GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET || '',
+    GOOGLE_REDIRECT_URI: process.env.GOOGLE_REDIRECT_URI || '',
+    ADMIN_SESSION_SECRET: process.env.ADMIN_SESSION_SECRET || '',
   };
 
   if (fs.existsSync(ENV_PATH)) {
@@ -157,5 +163,16 @@ export function isKineticConfigured(config) {
       config.KINETIC_SERVER_ID &&
       !config.KINETIC_API_KEY.includes('SUA_API_KEY') &&
       !config.KINETIC_SERVER_ID.includes('ID_DO_SERVIDOR')
+  );
+}
+
+export function isGoogleOAuthConfigured(config) {
+  const clientId = (config.GOOGLE_CLIENT_ID || '').trim();
+  const clientSecret = (config.GOOGLE_CLIENT_SECRET || '').trim();
+  return Boolean(
+    clientId &&
+      clientSecret &&
+      !clientId.includes('SEU_GOOGLE_CLIENT_ID') &&
+      !clientSecret.includes('SEU_GOOGLE_CLIENT_SECRET')
   );
 }

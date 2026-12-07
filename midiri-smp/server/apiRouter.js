@@ -1,3 +1,4 @@
+import { adminAuthService } from './adminAuth.js';
 import { botStatsService } from './botStats.js';
 import { discordChatService } from './discordChat.js';
 import { serverStatusService } from './serverStatus.js';
@@ -14,6 +15,8 @@ export function startBackendServices() {
 
     discordChatService.setServerStatusProvider(() => serverStatusService.getStatus());
     discordChatService.setBotStatsProvider(() => botStatsService.getStats());
+    adminAuthService.setServerStatusProvider(() => serverStatusService.getStatus());
+    adminAuthService.setBotStatsProvider(() => botStatsService.getStats());
 
     discordChatService.onChannelTopic((topic) => {
       serverStatusService.applyDiscordTopic(topic);
@@ -75,6 +78,14 @@ export function handleApiRequest(req, res, next) {
 
   if (req.url?.startsWith('/api/server')) {
     return serverStatusService.handleRequest(req, res, next);
+  }
+
+  if (req.url?.startsWith('/api/auth')) {
+    return adminAuthService.handleAuthRequest(req, res, next);
+  }
+
+  if (req.url?.startsWith('/api/admin')) {
+    return adminAuthService.handleAdminRequest(req, res, next);
   }
 
   if (req.url?.startsWith('/api/bot')) {

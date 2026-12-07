@@ -1,7 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
+import AdminPanel from './AdminPanel.jsx';
 import './App.css';
 
 const DISCORD_INVITE_URL = 'https://discord.gg/midirismp';
+const ALLOWED_ADMIN_EMAIL = 'lusilva.lia@gmail.com';
 
 // Altere para true quando quiser exibir novamente o painel "Top de Mensagens" do bot
 const MOSTRAR_TOP_MENSAGENS = false;
@@ -193,6 +195,15 @@ function renderFormattedSegments(segmentos, textoFallback, temaClaro) {
   });
 }
 
+function obterEstadoUrl() {
+  const path = window.location.pathname || '/';
+  const params = new URLSearchParams(window.location.search || '');
+  return {
+    isAdminRoute: path === '/admin' || path.startsWith('/admin/'),
+    erroOAuth: params.get('error') || '',
+  };
+}
+
 function App() {
   // ==========================================
   // ESTADOS (A "Memória" do nosso site)
@@ -202,6 +213,15 @@ function App() {
   const [uiOculta, setUiOculta] = useState(false);
   const [expandirTop, setExpandirTop] = useState(false);
   const [mostrarBotaoNovas, setMostrarBotaoNovas] = useState(false);
+  const [rotaAdmin, setRotaAdmin] = useState(() => obterEstadoUrl().isAdminRoute);
+  const [erroOAuth, setErroOAuth] = useState(() => obterEstadoUrl().erroOAuth);
+  const [authAdmin, setAuthAdmin] = useState({
+    loading: true,
+    configured: false,
+    authenticated: false,
+    isAdmin: false,
+    user: null,
+  });
 
   const [mensagens, setMensagens] = useState([
     {
@@ -251,6 +271,72 @@ function App() {
 
   const chatBoxRef = useRef(null);
   const autoScrollRef = useRef(true);
+
+  // ==========================================
+  // EFEITO 0: Sessão Administrativa e Navegação (/admin)
+  // ==========================================
+  useEffect(() => {
+    let cancelado = false;
+
+    const carregarSessaoAdmin = async () => {
+      try {
+        const res = await fetch('/api/auth/me', {
+          credentials: 'same-origin',
+          cache: 'no-store',
+        });
+        if (!res.ok) {
+          if (!cancelado) {
+            setAuthAdmin({
+              loading: false,
+              configured: false,
+              authenticated: false,
+              isAdmin: false,
+              user: null,
+            });
+          }
+          return;
+        }
+        const data = await res.json();
+        const emailValido =
+          typeof data?.user?.email === 'string' &&
+          data.user.email.trim().toLowerCase() === ALLOWED_ADMIN_EMAIL;
+        const adminAutorizado = Boolean(data?.authenticated && data?.isAdmin && emailValido);
+
+        if (!cancelado) {
+          setAuthAdmin({
+            loading: false,
+            configured: Boolean(data?.configured),
+            authenticated: adminAutorizado,
+            isAdmin: adminAutorizado,
+            user: adminAutorizado ? data.user : null,
+          });
+        }
+      } catch {
+        if (!cancelado) {
+          setAuthAdmin({
+            loading: false,
+            configured: false,
+            authenticated: false,
+            isAdmin: false,
+            user: null,
+          });
+        }
+      }
+    };
+
+    const onPopState = () => {
+      const next = obterEstadoUrl();
+      setRotaAdmin(next.isAdminRoute);
+      setErroOAuth(next.erroOAuth);
+    };
+
+    carregarSessaoAdmin();
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      cancelado = true;
+      window.removeEventListener('popstate', onPopState);
+    };
+  }, []);
 
   // ==========================================
   // EFEITO 1: Conexão em Tempo Real (SSE + fallback REST)
@@ -406,6 +492,57 @@ function App() {
     setUiOculta((prev) => !prev);
   };
 
+  const navegarPara = (caminho) => {
+    setDrawerAberto(false);
+    setUiOculta(false);
+    if (window.location.pathname + window.location.search !== caminho) {
+      window.history.pushState({}, '', caminho);
+    }
+    const next = obterEstadoUrl();
+    setRotaAdmin(next.isAdminRoute);
+    setErroOAuth(next.erroOAuth);
+  };
+
+  const iniciarLoginGoogle = () => {
+    setDrawerAberto(false);
+    window.location.assign('/api/auth/google');
+  };
+
+  const abrirAreaAdmin = () => {
+    setDrawerAberto(false);
+    if (authAdmin.authenticated && authAdmin.isAdmin) {
+      navegarPara('/admin');
+      return;
+    }
+    iniciarLoginGoogle();
+  };
+
+  const encerrarSessaoAdmin = async () => {
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'same-origin',
+      });
+    } catch {
+      // Ignora erro de rede ao encerrar sessão local
+    }
+    setAuthAdmin((prev) => ({
+      ...prev,
+      loading: false,
+      authenticated: false,
+      isAdmin: false,
+      user: null,
+    }));
+    navegarPara('/');
+  };
+
+  const limparErroOAuth = () => {
+    setErroOAuth('');
+    if (window.location.search) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  };
+
   // ==========================================
   // AUXILIARES DE STATUS (Chat + Servidor + Bot)
   // ==========================================
@@ -505,7 +642,19 @@ function App() {
           </div>
 
           <div className="logo-container">
-            <img src="/midiri-logo.png" alt="Midiri SMP" className="logo" />
+            {rotaAdmin ? (
+              <button
+                type="button"
+                className="logo-btn"
+                onClick={() => navegarPara('/')}
+                aria-label="Voltar para a página inicial do Midiri SMP"
+                title="Voltar para a página inicial"
+              >
+                <img src="/midiri-logo.png" alt="Midiri SMP" className="logo" />
+              </button>
+            ) : (
+              <img src="/midiri-logo.png" alt="Midiri SMP" className="logo" />
+            )}
           </div>
 
           <button
@@ -522,6 +671,17 @@ function App() {
       </header>
 
       <main className="conteudo-principal">
+        {rotaAdmin ? (
+          <AdminPanel
+            auth={authAdmin}
+            erroOAuth={erroOAuth}
+            onVoltarSite={() => navegarPara('/')}
+            onLogout={encerrarSessaoAdmin}
+            onIniciarLogin={iniciarLoginGoogle}
+            onLimparErro={limparErroOAuth}
+          />
+        ) : (
+        <>
         <div className="container">
           {/* Lado Esquerdo: Chat + Status concentrados */}
           <section className="chat-jogo">
@@ -788,6 +948,8 @@ function App() {
           )}
         </section>
         )}
+        </>
+        )}
       </main>
 
       {/* Barra lateral abrível na direita: Links relacionados */}
@@ -833,6 +995,16 @@ function App() {
             </a>
           ))}
         </nav>
+
+        <div className="drawer-rodape">
+          <button
+            type="button"
+            className="drawer-btn-admin"
+            onClick={abrirAreaAdmin}
+          >
+            Admin
+          </button>
+        </div>
       </aside>
 
       <footer className="site-footer">
