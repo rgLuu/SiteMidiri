@@ -2,6 +2,12 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.6] - 2026-12-07
+- Autenticação administrativa via **Google OAuth2** (Authorization Code + PKCE + proteção CSRF `state`) com sessão assinada em cookie `HttpOnly`.
+- Restrição estrita de login e permissões administrativas apenas para a conta autorizada (validada no callback, na sessão e em todas as rotas `/api/admin/*`).
+- Botão **Admin** adicionado na barra lateral **Links relacionados**.
+- Nova tela de recepção administrativa em `/admin` preparada para futura integração com o **MidiriBOT**.
+
 ## [v0.5.2] - 2026-11-30
 - Painel **Top de Mensagens** ocultado temporariamente via flag (`MOSTRAR_TOP_MENSAGENS`), mantendo o backend ativo.
 - Removido o botão **Wiki** da barra lateral **Links relacionados**.
