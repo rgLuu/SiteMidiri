@@ -270,6 +270,10 @@ export default function AdminPanel({
     () => schema.filter((item) => item.category === 'general'),
     [schema]
   );
+  const welcomeTextItem = useMemo(
+    () => schema.find((item) => item.key === 'settings.welcomeMessage') || null,
+    [schema]
+  );
 
   const alteracoesPendentes = useMemo(() => {
     const diffs = {};
@@ -676,13 +680,28 @@ export default function AdminPanel({
             <h3>Canais do Discord</h3>
             <div className="admin-campos-grid">
               {canaisSchema.map((item) => {
-                const valor = draft[item.key] ?? '';
+                const valorAtivoRaw = fields?.[item.key]?.value ?? item.defaultValue ?? '';
+                const valorAtivo = valorAtivoRaw ? String(valorAtivoRaw) : '';
+                const canalAtivoObj = channels.find((c) => c.id === valorAtivo) || null;
+                const valor = draft[item.key] ?? valorAtivo;
                 const canalPresente = channels.some((c) => c.id === valor);
 
                 return (
                   <label key={item.key} className="admin-campo">
                     <span className="admin-campo-label">{item.label}</span>
                     <span className="admin-campo-desc">{item.description}</span>
+
+                    <div className="admin-canal-ativo">
+                      <span>Ativo agora:</span>
+                      <strong>
+                        {canalAtivoObj
+                          ? `#${canalAtivoObj.name} (${canalAtivoObj.id})`
+                          : valorAtivo
+                            ? `ID ${valorAtivo}`
+                            : 'Nenhum / Desativado'}
+                      </strong>
+                    </div>
+
                     {channels.length > 0 ? (
                       <select
                         className="admin-input"
@@ -707,7 +726,7 @@ export default function AdminPanel({
                         type="text"
                         inputMode="numeric"
                         className="admin-input"
-                        placeholder="ID numérico do canal (ex: 1577361237224849610)"
+                        placeholder="ID numérico do canal (ex: 1177273407579103262)"
                         value={valor}
                         onChange={(e) =>
                           setDraft((prev) => ({ ...prev, [item.key]: e.target.value }))
@@ -719,6 +738,52 @@ export default function AdminPanel({
               })}
             </div>
           </div>
+
+          {welcomeTextItem && (
+            <div className="admin-config-grupo">
+              <div className="admin-welcome-topo">
+                <h3>Mensagem de Boas-vindas</h3>
+                <button
+                  type="button"
+                  className="btn-admin-link"
+                  onClick={() =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      [welcomeTextItem.key]: welcomeTextItem.defaultValue || '',
+                    }))
+                  }
+                >
+                  Restaurar texto padrão
+                </button>
+              </div>
+              <label className="admin-campo admin-campo-full">
+                <span className="admin-campo-label">{welcomeTextItem.label}</span>
+                <span className="admin-campo-desc">{welcomeTextItem.description}</span>
+                <textarea
+                  className="admin-input admin-textarea"
+                  rows={10}
+                  maxLength={welcomeTextItem.maxLength || 3500}
+                  value={draft[welcomeTextItem.key] ?? welcomeTextItem.defaultValue ?? ''}
+                  onChange={(e) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      [welcomeTextItem.key]: e.target.value,
+                    }))
+                  }
+                />
+                <div className="admin-welcome-rodape">
+                  <span>
+                    Use <code>**negrito**</code> para destaque e <code>&lt;#ID_DO_CANAL&gt;</code>{' '}
+                    para mencionar canais.
+                  </span>
+                  <strong>
+                    {(draft[welcomeTextItem.key] ?? welcomeTextItem.defaultValue ?? '').length}/
+                    {welcomeTextItem.maxLength || 3500}
+                  </strong>
+                </div>
+              </label>
+            </div>
+          )}
 
           <div className="admin-config-grupo">
             <h3>Pontos e Comportamento Geral</h3>

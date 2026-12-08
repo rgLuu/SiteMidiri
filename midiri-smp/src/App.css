@@ -1493,6 +1493,88 @@ body {
   color: #09090b;
 }
 
+.admin-canal-ativo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--roxo-suave);
+  border: 1px solid var(--borda-roxa);
+  font-size: 0.78rem;
+  color: var(--texto-secundario);
+}
+
+.admin-canal-ativo strong {
+  font-family: 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace;
+  color: var(--roxo-brilho);
+  font-weight: 700;
+  word-break: break-all;
+}
+
+.admin-welcome-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.btn-admin-link {
+  background: transparent;
+  border: none;
+  padding: 4px 6px;
+  color: var(--roxo-brilho);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  transition: opacity 0.18s ease;
+}
+
+.btn-admin-link:hover {
+  opacity: 0.8;
+}
+
+.admin-campo-full {
+  width: 100%;
+}
+
+.admin-textarea {
+  resize: vertical;
+  min-height: 180px;
+  line-height: 1.55;
+  font-family: 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace;
+  font-size: 0.84rem;
+}
+
+.admin-welcome-rodape {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 0.76rem;
+  color: var(--texto-mutado);
+}
+
+.admin-welcome-rodape code {
+  font-family: 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--bg-pill);
+  color: var(--roxo-brilho);
+}
+
+.admin-welcome-rodape strong {
+  font-family: 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace;
+  color: var(--texto-secundario);
+}
+
 /* =========================================
    FOOTER COM REDES SOCIAIS
 ========================================= */

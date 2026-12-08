@@ -11,6 +11,21 @@ const BOT_ONLINE_WINDOW_MS = 180 * 1000; // 3 minutos sem heartbeat -> considera
 const SSE_HEARTBEAT_MS = 25 * 1000;
 const SNOWFLAKE_RE = /^\d{15,22}$/;
 
+export const DEFAULT_WELCOME_DESCRIPTION = [
+  '﹕﹒๑ ﹕Estamos felizes que queira fazer parte do Universo de Midiri!﹕๑﹒ ﹕',
+  '',
+  '⋆ ˚﹒ Aqui, no vasto mundo chamado Ellonius, você é livre para explorar essas terras, descobrir os **segredos** que elas escondem de todos e criar amizades que ficarão marcados em você pra sempre.',
+  'Cabe a vocês impedir que **Eles** destruam esse mundo.',
+  '',
+  'യ﹒: Leia as regras: <#1256578724548051006>',
+  '꒰★Faça sua inscrição: <#1508595321935237160>',
+  '╭ ﹒🎐 ﹕ Crie seu personagem: <#1480548740426371193>',
+  '✦  ﹐ Aprenda sobre as Raças: <#1515421407843057737>',
+  '╰  **୨✨୧** Tire suas dúvidas: <#1177088608369381397>',
+  '꒰★﹕  Apoie o projeto: <#1514679867826765884> ',
+  'യ﹒ Idade mínima: 17 anos.',
+].join('\n');
+
 export const BOT_SETTING_SCHEMA = [
   {
     key: 'modules.points',
@@ -72,9 +87,9 @@ export const BOT_SETTING_SCHEMA = [
     key: 'settings.welcomeChannelId',
     kind: 'snowflake',
     category: 'channels',
-    label: 'Canal de Boas-vindas',
-    description: 'Canal de texto onde o embed de boas-vindas será enviado.',
-    defaultValue: null,
+    label: 'Canal de Entrada de Novos Players (Boas-vindas)',
+    description: 'Canal de texto onde o embed de boas-vindas será enviado quando novos membros entrarem.',
+    defaultValue: '1177273407579103262',
   },
   {
     key: 'settings.quizChannelId',
@@ -82,15 +97,15 @@ export const BOT_SETTING_SCHEMA = [
     category: 'channels',
     label: 'Canal do Quiz',
     description: 'Canal oficial permitido para partidas de quiz (vazio = qualquer canal).',
-    defaultValue: null,
+    defaultValue: '1577361237224849610',
   },
   {
     key: 'settings.moderationLogChannelId',
     kind: 'snowflake',
     category: 'channels',
-    label: 'Canal de Logs de Moderação',
-    description: 'Canal onde punições aplicadas pela equipe são registradas automaticamente.',
-    defaultValue: null,
+    label: 'Canal de Logs / Anúncios de Moderação',
+    description: 'Canal onde punições e registros administrativos da equipe são anunciados automaticamente.',
+    defaultValue: '1526387753045196851',
   },
   {
     key: 'settings.pointsVoicePerHour',
@@ -107,20 +122,20 @@ export const BOT_SETTING_SCHEMA = [
     kind: 'int',
     category: 'points',
     label: 'Máximo de Pontos por Mensagem',
-    description: 'Teto de pontos que uma única mensagem longa pode gerar.',
+    description: 'Teto imediato de pontos que uma única mensagem longa pode gerar (sem limite por hora).',
     min: 1,
     max: 100,
     defaultValue: 19,
   },
   {
-    key: 'settings.pointsMaxPerHour',
-    kind: 'int',
+    key: 'settings.pointsBurstWindowSeconds',
+    kind: 'float',
     category: 'points',
-    label: 'Teto de Pontos por Hora (Chat)',
-    description: 'Limite máximo de pontos por mensagem que um membro pode acumular por hora.',
-    min: 10,
-    max: 5000,
-    defaultValue: 375,
+    label: 'Janela Anti-Spam Imediato (s)',
+    description: 'Intervalo em segundos para reduzir pontos de mensagens enviadas em rajada rápida (0 desativa).',
+    min: 0,
+    max: 60,
+    defaultValue: 5,
   },
   {
     key: 'settings.heavyCommandCooldownSeconds',
@@ -140,6 +155,15 @@ export const BOT_SETTING_SCHEMA = [
     description: 'Emoji usado pelo bot ao reagir na resposta correta do quiz.',
     maxLength: 64,
     defaultValue: '✅',
+  },
+  {
+    key: 'settings.welcomeMessage',
+    kind: 'text',
+    category: 'welcome',
+    label: 'Texto de Boas-vindas',
+    description: 'Conteúdo principal do embed de boas-vindas enviado aos novos membros (aceita Markdown e menções <#ID>).',
+    maxLength: 3500,
+    defaultValue: DEFAULT_WELCOME_DESCRIPTION,
   },
 ];
 
@@ -228,6 +252,17 @@ export function coerceSettingValue(key, rawValue) {
       throw Object.assign(new Error(`"${def.label}" não pode ficar vazio.`), { statusCode: 400 });
     }
     return text.slice(0, def.maxLength || 64);
+  }
+
+  if (def.kind === 'text') {
+    const normalized = String(rawValue ?? '')
+      .replace(/\r\n/g, '\n')
+      .replace(/\r/g, '\n')
+      .trim();
+    if (!normalized) {
+      throw Object.assign(new Error(`"${def.label}" não pode ficar vazio.`), { statusCode: 400 });
+    }
+    return normalized.slice(0, def.maxLength || 3500);
   }
 
   throw Object.assign(new Error(`Tipo não suportado para "${key}".`), { statusCode: 400 });
