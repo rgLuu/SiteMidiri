@@ -2,6 +2,11 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.8] - 2026-12-08
+- Exibição dos canais atualmente ativos (`Ativo agora: #canal / ID`) nas opções de Canal de Entrada de Novos Players (Boas-vindas), Canal do Quiz e Canal de Logs / Anúncios de Moderação em `/admin`.
+- Novo editor completo do **Texto de Boas-vindas** no painel administrativo (com contador de caracteres e botão para restaurar o texto padrão).
+- Atualização das regras de pontos do bot no painel: removido o teto por hora e adicionado o ajuste da **Janela Anti-Spam Imediato (s)**.
+
 ## [v0.7] - 2026-12-08
 - Integração bidirecional em tempo real entre o painel `/admin` e o **MidiriBOT** via REST (`POST /api/bot/config/sync`) e SSE (`GET /api/bot/config/stream` e `GET /api/admin/bot/stream`).
 - Novos controles administrativos em `/admin` para ativar/desativar módulos do bot (Pontos e Call, Boas-vindas, Quiz, Música, Diversão, Playtime e Moderação) com aplicação instantânea.
