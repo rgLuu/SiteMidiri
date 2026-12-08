@@ -5,9 +5,6 @@ import './App.css';
 const DISCORD_INVITE_URL = 'https://discord.gg/midirismp';
 const ALLOWED_ADMIN_EMAIL = 'lusilva.lia@gmail.com';
 
-// Altere para true quando quiser exibir novamente o painel "Top de Mensagens" do bot
-const MOSTRAR_TOP_MENSAGENS = false;
-
 const LINKS_RELACIONADOS = [
   {
     titulo: 'Catálogo de Edda',
@@ -167,10 +164,6 @@ function formatarHorarioCurto(msg) {
   return '';
 }
 
-function formatarNumero(valor) {
-  return Number(valor || 0).toLocaleString('pt-BR');
-}
-
 function renderFormattedSegments(segmentos, textoFallback, temaClaro) {
   if (!Array.isArray(segmentos) || segmentos.length === 0) {
     return textoFallback;
@@ -211,7 +204,6 @@ function App() {
   const [temaClaro, setTemaClaro] = useState(false);
   const [drawerAberto, setDrawerAberto] = useState(false);
   const [uiOculta, setUiOculta] = useState(false);
-  const [expandirTop, setExpandirTop] = useState(false);
   const [mostrarBotaoNovas, setMostrarBotaoNovas] = useState(false);
   const [rotaAdmin, setRotaAdmin] = useState(() => obterEstadoUrl().isAdminRoute);
   const [erroOAuth, setErroOAuth] = useState(() => obterEstadoUrl().erroOAuth);
@@ -259,14 +251,6 @@ function App() {
     source: 'none',
     simulated: false,
     error: null,
-  });
-
-  const [botStats, setBotStats] = useState({
-    synced: false,
-    topMessages: [],
-    totalMessages: 0,
-    periodLabel: 'Geral',
-    updatedAt: null,
   });
 
   const chatBoxRef = useRef(null);
@@ -359,9 +343,6 @@ function App() {
         if (data.serverStatus) {
           setStatusServidor(data.serverStatus);
         }
-        if (data.botStats) {
-          setBotStats(data.botStats);
-        }
       } catch {
         setStatusConexao({
           mode: 'erro',
@@ -390,9 +371,6 @@ function App() {
             if (payload.serverStatus) {
               setStatusServidor(payload.serverStatus);
             }
-            if (payload.botStats) {
-              setBotStats(payload.botStats);
-            }
           } else if (payload.type === 'reset') {
             setMensagens(payload.messages || []);
           } else if (payload.type === 'message' && payload.message) {
@@ -416,8 +394,6 @@ function App() {
             setStatusConexao(payload.status);
           } else if (payload.type === 'server_status' && payload.serverStatus) {
             setStatusServidor(payload.serverStatus);
-          } else if (payload.type === 'bot_stats' && payload.botStats) {
-            setBotStats(payload.botStats);
           }
         } catch {
           // Ignora pacotes malformados
@@ -544,7 +520,7 @@ function App() {
   };
 
   // ==========================================
-  // AUXILIARES DE STATUS (Chat + Servidor + Bot)
+  // AUXILIARES DE STATUS (Chat + Servidor)
   // ==========================================
   const obterBadgeChat = () => {
     if (statusConexao.mode === 'ao_vivo') {
@@ -586,13 +562,6 @@ function App() {
     playerList.length > 0
       ? `Online: ${playerList.map((p) => p.name).join(', ')}`
       : undefined;
-
-  const topMessages = Array.isArray(botStats?.topMessages) ? botStats.topMessages : [];
-  const maxMensagensTop = topMessages.length > 0 ? Math.max(1, topMessages[0].messages) : 1;
-  const topVisivel = expandirTop ? topMessages : topMessages.slice(0, 10);
-  const horaAtualizacaoBot = botStats?.updatedAt
-    ? formatarHorarioCurto({ timestamp: botStats.updatedAt })
-    : '';
 
   // ==========================================
   // RENDERIZAÇÃO (O Visual)
@@ -858,96 +827,6 @@ function App() {
             </a>
           </aside>
         </div>
-
-        {/* Visualizador do Bot em Python: Top de Mensagens (oculto via flag MOSTRAR_TOP_MENSAGENS) */}
-        {MOSTRAR_TOP_MENSAGENS && (
-        <section className="painel-top-mensagens" aria-label="Top de mensagens do Discord">
-          <div className="top-mensagens-topo">
-            <div className="top-mensagens-titulo-grupo">
-              <h2>Top de Mensagens</h2>
-              {botStats?.periodLabel && (
-                <span className="pill-roxo">{botStats.periodLabel}</span>
-              )}
-            </div>
-
-            <div className="top-mensagens-meta">
-              {botStats?.synced && botStats.totalMessages > 0 && (
-                <span className="pill-meta">
-                  {formatarNumero(botStats.totalMessages)} mensagens no total
-                </span>
-              )}
-              {horaAtualizacaoBot && (
-                <span className="pill-meta">Atualizado às {horaAtualizacaoBot}</span>
-              )}
-            </div>
-          </div>
-
-          {topMessages.length === 0 ? (
-            <div className="top-mensagens-vazio">
-              <p>Aguardando sincronização do bot do Discord...</p>
-            </div>
-          ) : (
-            <>
-              <ol className="lista-top-mensagens">
-                {topVisivel.map((item, idx) => {
-                  const pos = item.position || idx + 1;
-                  const pct = Math.max(4, Math.round((item.messages / maxMensagensTop) * 100));
-                  const rankClasse =
-                    pos === 1 ? 'rank-1' : pos === 2 ? 'rank-2' : pos === 3 ? 'rank-3' : '';
-                  const corNome = item.color ? adaptColorForTheme(item.color, temaClaro) : undefined;
-
-                  return (
-                    <li key={item.userId || `${pos}-${item.name}`} className={`item-top-msg ${rankClasse}`}>
-                      <span className={`badge-posicao ${rankClasse}`}>#{pos}</span>
-
-                      {item.avatar && (
-                        <img
-                          src={item.avatar}
-                          alt={item.name}
-                          className="avatar-top-msg"
-                          loading="lazy"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none';
-                          }}
-                        />
-                      )}
-
-                      <div className="top-msg-info">
-                        <div className="top-msg-linha-texto">
-                          <span className="top-msg-nome" style={corNome ? { color: corNome } : undefined}>
-                            {item.name}
-                          </span>
-                          <span className="top-msg-contagem">
-                            {formatarNumero(item.messages)}{' '}
-                            <small>{item.messages === 1 ? 'msg' : 'msgs'}</small>
-                          </span>
-                        </div>
-                        <div className="top-msg-barra">
-                          <div className="top-msg-barra-fill" style={{ width: `${pct}%` }} />
-                        </div>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ol>
-
-              {topMessages.length > 10 && (
-                <div className="top-mensagens-acoes">
-                  <button
-                    type="button"
-                    className="btn-expandir-top"
-                    onClick={() => setExpandirTop((prev) => !prev)}
-                  >
-                    {expandirTop
-                      ? 'Mostrar Top 10'
-                      : `Ver todos (${topMessages.length})`}
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </section>
-        )}
         </>
         )}
       </main>

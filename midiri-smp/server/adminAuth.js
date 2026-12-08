@@ -190,16 +190,16 @@ function sendRedirect(res, location, cookies = []) {
 
 class AdminAuthService {
   constructor() {
-    this.botStatsProvider = null;
     this.serverStatusProvider = null;
-  }
-
-  setBotStatsProvider(fn) {
-    this.botStatsProvider = fn;
+    this.botStatusProvider = null;
   }
 
   setServerStatusProvider(fn) {
     this.serverStatusProvider = fn;
+  }
+
+  setBotStatusProvider(fn) {
+    this.botStatusProvider = fn;
   }
 
   /**
@@ -490,10 +490,10 @@ class AdminAuthService {
       const session = this.requireAdmin(req, res);
       if (!session) return true;
 
-      const config = loadEnvConfig();
-      const botStats = typeof this.botStatsProvider === 'function' ? this.botStatsProvider() : null;
       const serverStatus =
         typeof this.serverStatusProvider === 'function' ? this.serverStatusProvider() : null;
+      const botStatus =
+        typeof this.botStatusProvider === 'function' ? this.botStatusProvider() : null;
 
       sendJson(res, 200, {
         ok: true,
@@ -507,16 +507,16 @@ class AdminAuthService {
         },
         site: {
           uptimeSec: Math.floor(process.uptime()),
-          botSyncConfigured: Boolean(
-            (config.BOT_SYNC_SECRET || '').trim() &&
-              !(config.BOT_SYNC_SECRET || '').includes('SEU_SEGREDO')
-          ),
         },
-        bot: {
-          integrationReady: false,
-          statsSynced: Boolean(botStats?.synced),
-          lastStatsSyncAt: botStats?.updatedAt || null,
-          totalMessages: Number(botStats?.totalMessages || 0),
+        bot: botStatus || {
+          integrationReady: true,
+          secretConfigured: false,
+          connected: false,
+          sseConnected: false,
+          lastSeenAt: null,
+          botTag: null,
+          guildCount: 0,
+          guildName: null,
         },
         minecraft: {
           online: Boolean(serverStatus?.online),

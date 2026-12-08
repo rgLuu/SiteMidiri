@@ -63,7 +63,7 @@ export function loadEnvConfig() {
     KEEP_ALIVE_URL: process.env.KEEP_ALIVE_URL || process.env.RENDER_EXTERNAL_URL || '',
     KEEP_ALIVE_INTERVAL_MS: parseNumber(process.env.KEEP_ALIVE_INTERVAL_MS, 14 * 60 * 1000),
 
-    // Sincronização com Bot em Python (Push via POST /api/bot/sync)
+    // Sincronização de configurações com o MidiriBOT (Bearer token)
     BOT_SYNC_SECRET: process.env.BOT_SYNC_SECRET || '',
 
     // Autenticação Administrativa (Google OAuth2)
@@ -175,4 +175,9 @@ export function isGoogleOAuthConfigured(config) {
       !clientId.includes('SEU_GOOGLE_CLIENT_ID') &&
       !clientSecret.includes('SEU_GOOGLE_CLIENT_SECRET')
   );
+}
+
+export function isBotSyncConfigured(config) {
+  const secret = (config.BOT_SYNC_SECRET || '').trim();
+  return Boolean(secret && !secret.includes('SEU_SEGREDO'));
 }

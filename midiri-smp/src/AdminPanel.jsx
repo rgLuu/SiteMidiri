@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 const ALLOWED_ADMIN_EMAIL = 'lusilva.lia@gmail.com';
 
@@ -91,19 +91,6 @@ function IconeBot() {
   );
 }
 
-function formatarDataHora(iso) {
-  if (!iso) return 'Ainda não sincronizado';
-  const data = new Date(iso);
-  if (Number.isNaN(data.getTime())) return 'Ainda não sincronizado';
-  return data.toLocaleString('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
-}
-
 function formatarUptime(segundos) {
   const total = Math.max(0, Number(segundos) || 0);
   const dias = Math.floor(total / 86400);
@@ -112,6 +99,36 @@ function formatarUptime(segundos) {
   if (dias > 0) return `${dias}d ${horas}h ${mins}m`;
   if (horas > 0) return `${horas}h ${mins}m`;
   return `${mins} min`;
+}
+
+function formatarDataHoraCurta(iso) {
+  if (!iso) return 'Nunca';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return 'Nunca';
+  return dt.toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+
+function formatarOrigemAlteracao(updatedBy) {
+  if (!updatedBy || updatedBy === 'default' || updatedBy === 'bot-default') return 'Padrão';
+  if (updatedBy.startsWith('site:')) return 'Site';
+  if (updatedBy.startsWith('discord:')) return 'Discord';
+  return updatedBy;
+}
+
+function extrairDraftValores(schema, fields) {
+  const draft = {};
+  for (const item of schema) {
+    if (item.category === 'modules') continue;
+    const val = fields?.[item.key]?.value ?? item.defaultValue;
+    draft[item.key] = val === null || val === undefined ? '' : String(val);
+  }
+  return draft;
 }
 
 export default function AdminPanel({
@@ -127,6 +144,16 @@ export default function AdminPanel({
   const [saindo, setSaindo] = useState(false);
   const [avatarFalhou, setAvatarFalhou] = useState(false);
 
+  const [schema, setSchema] = useState([]);
+  const [fields, setFields] = useState({});
+  const [botStatus, setBotStatus] = useState(null);
+  const [channels, setChannels] = useState([]);
+  const [draft, setDraft] = useState({});
+  const [carregandoConfig, setCarregandoConfig] = useState(false);
+  const [salvandoChaves, setSalvandoChaves] = useState({});
+  const [salvandoForm, setSalvandoForm] = useState(false);
+  const [avisoBot, setAvisoBot] = useState(null); // { tipo: 'ok' | 'erro', texto: string }
+
   const temPermissaoAdmin = Boolean(
     auth.authenticated &&
       auth.isAdmin &&
@@ -140,34 +167,204 @@ export default function AdminPanel({
     }
 
     let cancelado = false;
+    let eventSource = null;
 
-    const carregarOverview = async () => {
+    const carregarDados = async () => {
       setCarregandoOverview(true);
+      setCarregandoConfig(true);
       try {
-        const res = await fetch('/api/admin/overview', {
-          credentials: 'same-origin',
-          cache: 'no-store',
-        });
-        if (!res.ok) {
-          if (!cancelado) setOverview(null);
-          return;
+        const [ovRes, cfgRes] = await Promise.all([
+          fetch('/api/admin/overview', { credentials: 'same-origin', cache: 'no-store' }),
+          fetch('/api/admin/bot/config', { credentials: 'same-origin', cache: 'no-store' }),
+        ]);
+
+        if (!cancelado && ovRes.ok) {
+          const ovData = await ovRes.json();
+          if (ovData?.ok) setOverview(ovData);
         }
-        const data = await res.json();
-        if (!cancelado && data?.ok) {
-          setOverview(data);
+
+        if (!cancelado && cfgRes.ok) {
+          const cfgData = await cfgRes.json();
+          if (cfgData?.ok) {
+            const nextSchema = Array.isArray(cfgData.schema) ? cfgData.schema : [];
+            const nextFields = cfgData.fields || {};
+            setSchema(nextSchema);
+            setFields(nextFields);
+            setBotStatus(cfgData.botStatus || null);
+            setChannels(Array.isArray(cfgData.channels) ? cfgData.channels : []);
+            setDraft(extrairDraftValores(nextSchema, nextFields));
+          }
         }
       } catch {
-        if (!cancelado) setOverview(null);
+        // Mantém fallback gracioso
       } finally {
-        if (!cancelado) setCarregandoOverview(false);
+        if (!cancelado) {
+          setCarregandoOverview(false);
+          setCarregandoConfig(false);
+        }
       }
     };
 
-    carregarOverview();
+    carregarDados();
+
+    try {
+      eventSource = new EventSource('/api/admin/bot/stream');
+      eventSource.onmessage = (event) => {
+        if (cancelado) return;
+        try {
+          const payload = JSON.parse(event.data);
+          if (Array.isArray(payload.schema)) {
+            setSchema(payload.schema);
+          }
+          if (payload.botStatus) {
+            setBotStatus(payload.botStatus);
+          }
+          if (Array.isArray(payload.channels)) {
+            setChannels(payload.channels);
+          }
+          if (payload.fields && typeof payload.fields === 'object') {
+            setFields(payload.fields);
+            if (payload.type === 'init' || (Array.isArray(payload.changedKeys) && payload.changedKeys.length > 0)) {
+              setDraft((prevDraft) => {
+                const updated = { ...prevDraft };
+                const keysToSync =
+                  payload.type === 'init'
+                    ? Object.keys(payload.fields)
+                    : payload.changedKeys;
+                for (const key of keysToSync) {
+                  if (key.startsWith('modules.')) continue;
+                  const val = payload.fields[key]?.value;
+                  updated[key] = val === null || val === undefined ? '' : String(val);
+                }
+                return updated;
+              });
+            }
+          }
+        } catch {
+          // Ignora pacotes SSE malformados
+        }
+      };
+    } catch {
+      // Fallback já carregado via REST
+    }
+
     return () => {
       cancelado = true;
+      if (eventSource) eventSource.close();
     };
   }, [temPermissaoAdmin]);
+
+  const modulosSchema = useMemo(
+    () => schema.filter((item) => item.category === 'modules'),
+    [schema]
+  );
+  const canaisSchema = useMemo(
+    () => schema.filter((item) => item.category === 'channels'),
+    [schema]
+  );
+  const pontosSchema = useMemo(
+    () => schema.filter((item) => item.category === 'points'),
+    [schema]
+  );
+  const geralSchema = useMemo(
+    () => schema.filter((item) => item.category === 'general'),
+    [schema]
+  );
+
+  const alteracoesPendentes = useMemo(() => {
+    const diffs = {};
+    for (const item of schema) {
+      if (item.category === 'modules') continue;
+      const atualRaw = fields?.[item.key]?.value ?? item.defaultValue;
+      const atualStr = atualRaw === null || atualRaw === undefined ? '' : String(atualRaw);
+      const draftStr = draft[item.key] ?? atualStr;
+      if (draftStr.trim() !== atualStr.trim()) {
+        if (item.kind === 'snowflake') {
+          diffs[item.key] = draftStr.trim() || null;
+        } else if (item.kind === 'int' || item.kind === 'float') {
+          diffs[item.key] = Number(draftStr);
+        } else {
+          diffs[item.key] = draftStr.trim();
+        }
+      }
+    }
+    return diffs;
+  }, [schema, fields, draft]);
+
+  const temAlteracoesPendentes = Object.keys(alteracoesPendentes).length > 0;
+
+  const enviarAtualizacaoBot = async (updates) => {
+    const res = await fetch('/api/admin/bot/config', {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ updates }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data?.ok) {
+      throw new Error(data?.error || 'Não foi possível salvar a configuração.');
+    }
+    if (data.fields) setFields(data.fields);
+    if (data.botStatus) setBotStatus(data.botStatus);
+    if (Array.isArray(data.channels)) setChannels(data.channels);
+    return data;
+  };
+
+  const handleToggleModulo = async (item) => {
+    const atual = Boolean(fields?.[item.key]?.value ?? item.defaultValue);
+    const proximo = !atual;
+
+    setSalvandoChaves((prev) => ({ ...prev, [item.key]: true }));
+    setAvisoBot(null);
+    try {
+      const data = await enviarAtualizacaoBot({ [item.key]: proximo });
+      const entrega = data?.botStatus?.sseConnected
+        ? 'aplicado em tempo real no bot'
+        : 'salvo (será aplicado assim que o bot sincronizar)';
+      setAvisoBot({
+        tipo: 'ok',
+        texto: `${item.label} ${proximo ? 'ativado' : 'desativado'} — ${entrega}.`,
+      });
+    } catch (err) {
+      setAvisoBot({
+        tipo: 'erro',
+        texto: err?.message || 'Erro ao alterar módulo.',
+      });
+    } finally {
+      setSalvandoChaves((prev) => ({ ...prev, [item.key]: false }));
+    }
+  };
+
+  const handleSalvarAjustes = async (e) => {
+    e.preventDefault();
+    if (!temAlteracoesPendentes || salvandoForm) return;
+
+    setSalvandoForm(true);
+    setAvisoBot(null);
+    try {
+      const data = await enviarAtualizacaoBot(alteracoesPendentes);
+      setDraft(extrairDraftValores(schema, data.fields || fields));
+      const entrega = data?.botStatus?.sseConnected
+        ? 'enviado em tempo real para o bot'
+        : 'salvo e aguardando sincronização do bot';
+      setAvisoBot({
+        tipo: 'ok',
+        texto: `Configurações atualizadas com sucesso (${entrega}).`,
+      });
+    } catch (err) {
+      setAvisoBot({
+        tipo: 'erro',
+        texto: err?.message || 'Erro ao salvar ajustes.',
+      });
+    } finally {
+      setSalvandoForm(false);
+    }
+  };
+
+  const handleDescartarAjustes = () => {
+    setDraft(extrairDraftValores(schema, fields));
+    setAvisoBot(null);
+  };
 
   const handleSair = async () => {
     setSaindo(true);
@@ -247,11 +444,19 @@ export default function AdminPanel({
     .join('');
 
   const statusMc = overview?.minecraft;
-  const statusBot = overview?.bot;
   const statusSite = overview?.site;
+  const statusBotAtual = botStatus || overview?.bot;
+
+  const badgeBot = !statusBotAtual?.secretConfigured
+    ? { classe: 'srv-offline', texto: 'BOT_SYNC_SECRET pendente' }
+    : statusBotAtual.sseConnected
+      ? { classe: 'srv-online', texto: 'Conectado em tempo real' }
+      : statusBotAtual.connected
+        ? { classe: 'srv-online', texto: 'Sincronizado' }
+        : { classe: 'srv-starting', texto: 'Aguardando bot' };
 
   return (
-    <section className="admin-shell" aria-label="Recepção do painel administrativo">
+    <section className="admin-shell" aria-label="Painel administrativo do MidiriBOT">
       <div className="admin-recepcao-topo">
         <div className="admin-identidade">
           {adminUser?.picture && !avatarFalhou ? (
@@ -293,43 +498,24 @@ export default function AdminPanel({
         </div>
       </div>
 
-      <div className="admin-banner-recepcao">
-        <div className="admin-banner-icone">
-          <IconeBot />
-        </div>
-        <div className="admin-banner-conteudo">
-          <span className="pill-meta">Próxima etapa</span>
-          <h2>Central do MidiriBOT pronta para integração</h2>
-          <p>
-            Bem-vinda à tela de recepção administrativa do Midiri SMP. Este painel foi preparado
-            para receber a futura integração direta com o bot do Discord — permitindo ativar ou
-            desativar módulos (como sistema de pontos, boas-vindas e quiz) e gerenciar
-            configurações com segurança diretamente pelo site.
-          </p>
-        </div>
-      </div>
-
+      {/* Cards de resumo de status */}
       <div className="admin-cards-grid">
         <article className="admin-info-card">
           <div className="admin-card-cabecalho">
-            <h3>Integração com o Bot</h3>
-            <span className="pill-roxo">Em breve</span>
+            <h3>MidiriBOT</h3>
+            <span className={`badge-servidor ${badgeBot.classe}`}>
+              <span className={`led-status ${badgeBot.classe}`} aria-hidden="true" />
+              {carregandoConfig ? 'Verificando...' : badgeBot.texto}
+            </span>
           </div>
           <p className="admin-card-desc">
-            Controle de módulos, canais e preferências em tempo real sincronizados entre o site e
-            os comandos do Discord.
+            {statusBotAtual?.botTag
+              ? `${statusBotAtual.botTag}${statusBotAtual.guildName ? ` • ${statusBotAtual.guildName}` : ''}`
+              : 'Alterações feitas aqui são aplicadas via SSE em tempo real e sincronizadas com comandos do Discord.'}
           </p>
           <div className="admin-card-rodape">
-            <span>Sincronização de stats:</span>
-            <strong>
-              {carregandoOverview
-                ? 'Carregando...'
-                : statusBot?.statsSynced
-                  ? formatarDataHora(statusBot.lastStatsSyncAt)
-                  : statusSite?.botSyncConfigured
-                    ? 'Aguardando envio do bot'
-                    : 'BOT_SYNC_SECRET pendente'}
-            </strong>
+            <span>Último contato:</span>
+            <strong>{formatarDataHoraCurta(statusBotAtual?.lastSeenAt)}</strong>
           </div>
         </article>
 
@@ -382,6 +568,188 @@ export default function AdminPanel({
           </div>
         </article>
       </div>
+
+      {avisoBot && (
+        <div
+          className={avisoBot.tipo === 'erro' ? 'admin-alerta-erro' : 'admin-alerta-sucesso'}
+          role="status"
+        >
+          <span>{avisoBot.texto}</span>
+        </div>
+      )}
+
+      {/* Seção 1: Módulos do Bot (Ligar / Desligar em tempo real) */}
+      <section className="admin-painel-secao" aria-label="Módulos do MidiriBOT">
+        <div className="admin-secao-topo">
+          <div className="admin-secao-titulo-grupo">
+            <div className="admin-banner-icone">
+              <IconeBot />
+            </div>
+            <div>
+              <h2>Módulos do MidiriBOT</h2>
+              <p>
+                Ative ou desative recursos do bot instantaneamente. Também sincronizado com os
+                comandos <code>/modulo</code> e <code>/boasvindas</code> no Discord.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="admin-modulos-grid">
+          {modulosSchema.map((item) => {
+            const entry = fields?.[item.key];
+            const ativo = Boolean(entry?.value ?? item.defaultValue);
+            const ocupando = Boolean(salvandoChaves[item.key]);
+            const origem = formatarOrigemAlteracao(entry?.updatedBy);
+
+            return (
+              <div
+                key={item.key}
+                className={`admin-modulo-card ${ativo ? 'modulo-ativo' : 'modulo-inativo'}`}
+              >
+                <div className="admin-modulo-info">
+                  <div className="admin-modulo-cabecalho">
+                    <h3>{item.label}</h3>
+                    <span className={`pill-modulo-estado ${ativo ? 'ativo' : 'inativo'}`}>
+                      {ativo ? 'Ativo' : 'Desativado'}
+                    </span>
+                  </div>
+                  <p className="admin-modulo-desc">{item.description}</p>
+                  {entry?.updatedAt && (
+                    <span className="admin-modulo-meta">
+                      Alterado via {origem} em {formatarDataHoraCurta(entry.updatedAt)}
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={ativo}
+                  aria-label={`${ativo ? 'Desativar' : 'Ativar'} ${item.label}`}
+                  className={`admin-toggle ${ativo ? 'ligado' : ''}`}
+                  onClick={() => handleToggleModulo(item)}
+                  disabled={ocupando || carregandoConfig}
+                >
+                  <span className="admin-toggle-thumb" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Seção 2: Canais e Parâmetros Operacionais */}
+      <form className="admin-painel-secao" onSubmit={handleSalvarAjustes}>
+        <div className="admin-secao-topo">
+          <div>
+            <h2>Canais e Parâmetros</h2>
+            <p>
+              Ajuste canais de destino e regras do sistema de pontos, cooldown e quiz sem precisar
+              reiniciar o bot.
+            </p>
+          </div>
+
+          <div className="admin-form-acoes">
+            {temAlteracoesPendentes && (
+              <button
+                type="button"
+                className="btn-admin-secundario"
+                onClick={handleDescartarAjustes}
+                disabled={salvandoForm}
+              >
+                Descartar
+              </button>
+            )}
+            <button
+              type="submit"
+              className="btn-admin-salvar"
+              disabled={!temAlteracoesPendentes || salvandoForm}
+            >
+              {salvandoForm ? 'Salvando...' : 'Salvar ajustes'}
+            </button>
+          </div>
+        </div>
+
+        <div className="admin-config-grupos">
+          <div className="admin-config-grupo">
+            <h3>Canais do Discord</h3>
+            <div className="admin-campos-grid">
+              {canaisSchema.map((item) => {
+                const valor = draft[item.key] ?? '';
+                const canalPresente = channels.some((c) => c.id === valor);
+
+                return (
+                  <label key={item.key} className="admin-campo">
+                    <span className="admin-campo-label">{item.label}</span>
+                    <span className="admin-campo-desc">{item.description}</span>
+                    {channels.length > 0 ? (
+                      <select
+                        className="admin-input"
+                        value={valor}
+                        onChange={(e) =>
+                          setDraft((prev) => ({ ...prev, [item.key]: e.target.value }))
+                        }
+                      >
+                        <option value="">Nenhum / Desativado</option>
+                        {valor && !canalPresente && (
+                          <option value={valor}>Canal atual ({valor})</option>
+                        )}
+                        {channels.map((ch) => (
+                          <option key={ch.id} value={ch.id}>
+                            #{ch.name}
+                            {ch.category ? ` (${ch.category})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        className="admin-input"
+                        placeholder="ID numérico do canal (ex: 1577361237224849610)"
+                        value={valor}
+                        onChange={(e) =>
+                          setDraft((prev) => ({ ...prev, [item.key]: e.target.value }))
+                        }
+                      />
+                    )}
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="admin-config-grupo">
+            <h3>Pontos e Comportamento Geral</h3>
+            <div className="admin-campos-grid">
+              {[...pontosSchema, ...geralSchema].map((item) => {
+                const valor = draft[item.key] ?? '';
+                const isNumerico = item.kind === 'int' || item.kind === 'float';
+
+                return (
+                  <label key={item.key} className="admin-campo">
+                    <span className="admin-campo-label">{item.label}</span>
+                    <span className="admin-campo-desc">{item.description}</span>
+                    <input
+                      type={isNumerico ? 'number' : 'text'}
+                      className="admin-input"
+                      min={item.min}
+                      max={item.max}
+                      step={item.kind === 'float' ? '0.5' : '1'}
+                      maxLength={item.maxLength}
+                      value={valor}
+                      onChange={(e) =>
+                        setDraft((prev) => ({ ...prev, [item.key]: e.target.value }))
+                      }
+                    />
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </form>
     </section>
   );
 }

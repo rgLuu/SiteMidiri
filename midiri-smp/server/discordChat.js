@@ -982,11 +982,10 @@ class DiscordChatService {
     // Rastreamento de comandos "!" do Discord para ignorar também o retorno do bot
     this.commandTracker = createCommandTracker();
 
-    // Hooks externos (para integrar com serverStatusService e botStatsService)
+    // Hooks externos (para integrar com serverStatusService)
     this.topicListeners = new Set();
     this.lifecycleListeners = new Set();
     this.getInitialServerStatus = null;
-    this.getInitialBotStats = null;
   }
 
   onChannelTopic(fn) {
@@ -1002,10 +1001,6 @@ class DiscordChatService {
 
   setServerStatusProvider(providerFn) {
     this.getInitialServerStatus = providerFn;
-  }
-
-  setBotStatsProvider(providerFn) {
-    this.getInitialBotStats = providerFn;
   }
 
   broadcastExternal(payload) {
@@ -1812,7 +1807,6 @@ class DiscordChatService {
           status: this.status,
           messages: this.messages,
           serverStatus: this.getInitialServerStatus ? this.getInitialServerStatus() : null,
-          botStats: this.getInitialBotStats ? this.getInitialBotStats() : null,
         })
       );
       return true;
@@ -1825,14 +1819,13 @@ class DiscordChatService {
         Connection: 'keep-alive',
       });
 
-      // Envia estado inicial imediatamente (chat + status do servidor + stats do bot)
+      // Envia estado inicial imediatamente (chat + status do servidor)
       res.write(
         `data: ${JSON.stringify({
           type: 'init',
           status: this.status,
           messages: this.messages,
           serverStatus: this.getInitialServerStatus ? this.getInitialServerStatus() : null,
-          botStats: this.getInitialBotStats ? this.getInitialBotStats() : null,
         })}\n\n`
       );
 
