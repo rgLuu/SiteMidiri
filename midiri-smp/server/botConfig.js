@@ -6,7 +6,7 @@ import { adminAuthService } from './adminAuth.js';
 import { isBotSyncConfigured, loadEnvConfig } from './envConfig.js';
 
 const CACHE_FILE = path.join(os.tmpdir(), 'midiri-smp-bot-config.json');
-const MAX_BODY_BYTES = 256 * 1024;
+const MAX_BODY_BYTES = 1024 * 1024;
 const BOT_ONLINE_WINDOW_MS = 180 * 1000; // 3 minutos sem heartbeat -> considera offline se sem SSE
 const SSE_HEARTBEAT_MS = 25 * 1000;
 const SNOWFLAKE_RE = /^\d{15,22}$/;
@@ -327,6 +327,130 @@ function sanitizeChannels(rawChannels) {
   return out;
 }
 
+function sanitizeAvatarUrl(raw) {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (/^https?:\/\//i.test(trimmed)) return trimmed.slice(0, 300);
+  return null;
+}
+
+function sanitizePunishments(raw) {
+  const empty = {
+    updatedAt: null,
+    active: [],
+    history: [],
+    partialBanList: false,
+  };
+  if (!raw || typeof raw !== 'object') return empty;
+
+  const active = [];
+  if (Array.isArray(raw.active)) {
+    for (const item of raw.active.slice(0, 200)) {
+      if (!item || typeof item !== 'object') continue;
+      const userId = String(item.userId || '').trim();
+      if (!SNOWFLAKE_RE.test(userId)) continue;
+      const kind = item.kind === 'mute' ? 'mute' : 'ban';
+      const name = String(item.name || item.username || `Usuário ${userId}`).trim().slice(0, 80);
+      const username =
+        typeof item.username === 'string' && item.username.trim()
+          ? item.username.trim().slice(0, 64)
+          : null;
+      const permanent = Boolean(item.permanent);
+      const expiresAt =
+        !permanent && typeof item.expiresAt === 'string' && parseTimestampMs(item.expiresAt) !== null
+          ? item.expiresAt
+          : null;
+      const remainingSeconds =
+        !permanent && Number.isFinite(Number(item.remainingSeconds)) && Number(item.remainingSeconds) >= 0
+          ? Math.floor(Number(item.remainingSeconds))
+          : null;
+      const reason =
+        typeof item.reason === 'string' && item.reason.trim()
+          ? item.reason.trim().slice(0, 300)
+          : null;
+      const moderatorName =
+        typeof item.moderatorName === 'string' && item.moderatorName.trim()
+          ? item.moderatorName.trim().slice(0, 80)
+          : null;
+      const appliedAt =
+        typeof item.appliedAt === 'string' && parseTimestampMs(item.appliedAt) !== null
+          ? item.appliedAt
+          : null;
+
+      active.push({
+        userId,
+        name,
+        username,
+        avatar: sanitizeAvatarUrl(item.avatar),
+        kind,
+        permanent,
+        expiresAt,
+        remainingSeconds,
+        reason,
+        moderatorName,
+        appliedAt,
+      });
+    }
+  }
+
+  const history = [];
+  if (Array.isArray(raw.history)) {
+    for (const item of raw.history.slice(0, 150)) {
+      if (!item || typeof item !== 'object') continue;
+      const userId = String(item.userId || '').trim();
+      if (!SNOWFLAKE_RE.test(userId)) continue;
+      const name = String(item.name || item.username || `Usuário ${userId}`).trim().slice(0, 80);
+      const username =
+        typeof item.username === 'string' && item.username.trim()
+          ? item.username.trim().slice(0, 64)
+          : null;
+      const activeKind = item.activeKind === 'ban' || item.activeKind === 'mute' ? item.activeKind : null;
+      const lastAction = ['ban', 'mute', 'kick'].includes(item.lastAction) ? item.lastAction : null;
+      const lastPunishmentAt =
+        typeof item.lastPunishmentAt === 'string' && parseTimestampMs(item.lastPunishmentAt) !== null
+          ? item.lastPunishmentAt
+          : null;
+      const lastReason =
+        typeof item.lastReason === 'string' && item.lastReason.trim()
+          ? item.lastReason.trim().slice(0, 300)
+          : null;
+      const lastModeratorName =
+        typeof item.lastModeratorName === 'string' && item.lastModeratorName.trim()
+          ? item.lastModeratorName.trim().slice(0, 80)
+          : null;
+
+      history.push({
+        userId,
+        name,
+        username,
+        avatar: sanitizeAvatarUrl(item.avatar),
+        inGuild: Boolean(item.inGuild),
+        activeKind,
+        muteCount: Math.max(0, Math.floor(Number(item.muteCount) || 0)),
+        banCount: Math.max(0, Math.floor(Number(item.banCount) || 0)),
+        kickCount: Math.max(0, Math.floor(Number(item.kickCount) || 0)),
+        totalCount: Math.max(0, Math.floor(Number(item.totalCount) || 0)),
+        lastPunishmentAt,
+        lastAction,
+        lastReason,
+        lastModeratorName,
+      });
+    }
+  }
+
+  const updatedAt =
+    typeof raw.updatedAt === 'string' && parseTimestampMs(raw.updatedAt) !== null
+      ? raw.updatedAt
+      : new Date().toISOString();
+
+  return {
+    updatedAt,
+    active,
+    history,
+    partialBanList: Boolean(raw.partialBanList),
+  };
+}
+
 class BotConfigService {
   constructor() {
     this.fields = this.createDefaultFields();
@@ -337,6 +461,7 @@ class BotConfigService {
       guildId: null,
     };
     this.channels = [];
+    this.punishments = sanitizePunishments(null);
     this.lastSeenAt = null;
     this.botSseClients = new Set();
     this.adminSseClients = new Set();
@@ -386,6 +511,9 @@ class BotConfigService {
       if (Array.isArray(raw?.channels)) {
         this.channels = sanitizeChannels(raw.channels);
       }
+      if (raw?.punishments && typeof raw.punishments === 'object') {
+        this.punishments = sanitizePunishments(raw.punishments);
+      }
       if (typeof raw?.lastSeenAt === 'string' && parseTimestampMs(raw.lastSeenAt) !== null) {
         this.lastSeenAt = raw.lastSeenAt;
       }
@@ -402,6 +530,7 @@ class BotConfigService {
           fields: this.fields,
           botMeta: this.botMeta,
           channels: this.channels,
+          punishments: this.punishments,
           lastSeenAt: this.lastSeenAt,
         }),
         'utf-8'
@@ -468,6 +597,7 @@ class BotConfigService {
       fields: this.fields,
       botStatus: this.getBotStatus(),
       channels: this.channels,
+      punishments: this.punishments,
       serverTime: new Date().toISOString(),
     };
   }
@@ -595,6 +725,7 @@ class BotConfigService {
       fields: this.fields,
       botStatus: this.getBotStatus(),
       channels: this.channels,
+      punishments: this.punishments,
       serverTime: nowIso,
     };
     this.broadcastToBotSse(eventPayload);
@@ -670,6 +801,10 @@ class BotConfigService {
             }
           }
 
+          if (body?.punishments && typeof body.punishments === 'object') {
+            this.punishments = sanitizePunishments(body.punishments);
+          }
+
           const { changedFromBot, changedFromServer } = this.mergeIncomingBotFields(body?.fields);
           this.saveToTempCache();
 
@@ -679,6 +814,7 @@ class BotConfigService {
             fields: this.fields,
             botStatus: this.getBotStatus(),
             channels: this.channels,
+            punishments: this.punishments,
             serverTime: nowIso,
           });
 
@@ -718,6 +854,7 @@ class BotConfigService {
             fields: this.fields,
             botStatus: this.getBotStatus(),
             channels: this.channels,
+            punishments: this.punishments,
             serverTime: new Date().toISOString(),
           });
         }
@@ -728,6 +865,7 @@ class BotConfigService {
         fields: this.fields,
         botStatus: this.getBotStatus(),
         channels: this.channels,
+        punishments: this.punishments,
         serverTime: this.lastSeenAt,
       });
       return true;

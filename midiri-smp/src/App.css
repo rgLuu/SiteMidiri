@@ -1576,6 +1576,278 @@ body {
 }
 
 /* =========================================
+   JOGADORES PUNIDOS / PUNIÇÕES ATIVAS
+========================================= */
+.admin-punicoes-resumo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pill-punicao {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.pill-punicao.alerta,
+.pill-punicao.ban {
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.36);
+  color: #f87171;
+}
+
+.app-wrapper.tema-claro .pill-punicao.alerta,
+.app-wrapper.tema-claro .pill-punicao.ban {
+  color: #b91c1c;
+}
+
+.pill-punicao.mute {
+  background: rgba(234, 179, 8, 0.14);
+  border: 1px solid rgba(234, 179, 8, 0.36);
+  color: #facc15;
+}
+
+.app-wrapper.tema-claro .pill-punicao.mute {
+  color: #a16207;
+}
+
+.pill-punicao.limpo {
+  background: rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(34, 197, 94, 0.34);
+  color: #4ade80;
+}
+
+.app-wrapper.tema-claro .pill-punicao.limpo {
+  color: #15803d;
+}
+
+.pill-tempo-restante {
+  font-family: 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--roxo-suave);
+  border: 1px solid var(--borda-roxa);
+  color: var(--roxo-brilho);
+}
+
+.admin-punicoes-barra {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.admin-punicoes-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--bg-chat-box);
+  border: 1px solid var(--borda);
+}
+
+.admin-tab-btn {
+  padding: 8px 14px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--texto-secundario);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.admin-tab-btn:hover {
+  color: var(--texto-principal);
+}
+
+.admin-tab-btn.ativa {
+  background: var(--roxo-suave);
+  border-color: var(--borda-roxa);
+  color: var(--roxo-brilho);
+}
+
+.admin-punicoes-controles {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex: 1;
+  justify-content: flex-end;
+}
+
+.admin-filtros-grupo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-filtro-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--borda-forte);
+  background: var(--bg-pill);
+  color: var(--texto-secundario);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s, border-color 0.18s, color 0.18s;
+}
+
+.admin-filtro-pill.selecionado {
+  background: var(--roxo-suave);
+  border-color: var(--borda-roxa);
+  color: var(--roxo-brilho);
+}
+
+.admin-busca-punicoes {
+  margin-top: 0;
+  max-width: 300px;
+  min-width: 210px;
+}
+
+.admin-punicoes-vazio {
+  padding: 26px 16px;
+  border-radius: 12px;
+  background: var(--bg-chat-box);
+  border: 1px dashed var(--borda-forte);
+  text-align: center;
+  color: var(--texto-secundario);
+  font-size: 0.88rem;
+}
+
+.admin-punicoes-lista {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.admin-punicao-card {
+  padding: 15px 16px;
+  border-radius: 13px;
+  background: var(--bg-chat-box);
+  border: 1px solid var(--borda);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.admin-punicao-card.tipo-ban {
+  border-color: rgba(239, 68, 68, 0.34);
+}
+
+.admin-punicao-card.tipo-mute {
+  border-color: rgba(234, 179, 8, 0.32);
+}
+
+.admin-punicao-topo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.admin-punicao-usuario {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.admin-punicao-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--borda-forte);
+  flex-shrink: 0;
+}
+
+.admin-punicao-avatar.fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--roxo-suave);
+  color: var(--roxo-brilho);
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.admin-punicao-nome-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.admin-punicao-nome-grupo strong {
+  font-size: 0.92rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-punicao-sub {
+  font-family: 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace;
+  font-size: 0.72rem;
+  color: var(--texto-mutado);
+  word-break: break-all;
+}
+
+.admin-punicao-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-punicao-detalhes {
+  padding-top: 10px;
+  border-top: 1px solid var(--borda);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-punicao-motivo {
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--texto-principal);
+  word-break: break-word;
+}
+
+.admin-punicao-motivo span {
+  color: var(--texto-mutado);
+  font-weight: 600;
+}
+
+.admin-punicao-meta-linha {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 0.76rem;
+  color: var(--texto-secundario);
+}
+
+.admin-punicao-meta-linha strong {
+  color: var(--texto-principal);
+  font-weight: 600;
+}
+
+/* =========================================
    FOOTER COM REDES SOCIAIS
 ========================================= */
 .site-footer {
@@ -1652,8 +1924,14 @@ body {
   }
 
   .admin-modulos-grid,
-  .admin-campos-grid {
+  .admin-campos-grid,
+  .admin-punicoes-lista {
     grid-template-columns: 1fr;
+  }
+
+  .admin-busca-punicoes {
+    max-width: 100%;
+    width: 100%;
   }
 
   .caixa-discord iframe {

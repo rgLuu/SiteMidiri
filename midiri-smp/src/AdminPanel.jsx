@@ -121,6 +121,47 @@ function formatarOrigemAlteracao(updatedBy) {
   return updatedBy;
 }
 
+function formatarTempoRestante(item) {
+  if (item?.permanent) return 'Permanente';
+  let secs = null;
+  if (item?.expiresAt) {
+    const diffMs = Date.parse(item.expiresAt) - Date.now();
+    if (Number.isFinite(diffMs)) {
+      secs = Math.max(0, Math.floor(diffMs / 1000));
+    }
+  }
+  if (secs === null && Number.isFinite(Number(item?.remainingSeconds))) {
+    secs = Math.max(0, Math.floor(Number(item.remainingSeconds)));
+  }
+  if (secs === null) return 'Temporário';
+  if (secs <= 0) return 'Expirando...';
+  const dias = Math.floor(secs / 86400);
+  const horas = Math.floor((secs % 86400) / 3600);
+  const mins = Math.floor((secs % 3600) / 60);
+  if (dias > 0) return horas > 0 ? `Restam ${dias}d ${horas}h` : `Restam ${dias}d`;
+  if (horas > 0) return mins > 0 ? `Restam ${horas}h ${mins}m` : `Restam ${horas}h`;
+  if (mins > 0) return `Restam ${mins} min`;
+  return `Restam ${secs}s`;
+}
+
+function formatarAcaoPunicao(action) {
+  if (action === 'ban') return 'Banimento';
+  if (action === 'mute') return 'Mute';
+  if (action === 'kick') return 'Expulsão';
+  return 'Punição';
+}
+
+function iniciaisDoNome(nome) {
+  return (
+    String(nome || '?')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0].toUpperCase())
+      .join('') || '?'
+  );
+}
+
 function extrairDraftValores(schema, fields) {
   const draft = {};
   for (const item of schema) {
@@ -148,6 +189,15 @@ export default function AdminPanel({
   const [fields, setFields] = useState({});
   const [botStatus, setBotStatus] = useState(null);
   const [channels, setChannels] = useState([]);
+  const [punishments, setPunishments] = useState({
+    updatedAt: null,
+    active: [],
+    history: [],
+    partialBanList: false,
+  });
+  const [abaPunicoes, setAbaPunicoes] = useState('ativas'); // 'ativas' | 'historico'
+  const [filtroTipoAtivo, setFiltroTipoAtivo] = useState('todos'); // 'todos' | 'ban' | 'mute'
+  const [buscaPunicoes, setBuscaPunicoes] = useState('');
   const [draft, setDraft] = useState({});
   const [carregandoConfig, setCarregandoConfig] = useState(false);
   const [salvandoChaves, setSalvandoChaves] = useState({});
@@ -192,6 +242,9 @@ export default function AdminPanel({
             setFields(nextFields);
             setBotStatus(cfgData.botStatus || null);
             setChannels(Array.isArray(cfgData.channels) ? cfgData.channels : []);
+            if (cfgData.punishments && typeof cfgData.punishments === 'object') {
+              setPunishments(cfgData.punishments);
+            }
             setDraft(extrairDraftValores(nextSchema, nextFields));
           }
         }
@@ -221,6 +274,9 @@ export default function AdminPanel({
           }
           if (Array.isArray(payload.channels)) {
             setChannels(payload.channels);
+          }
+          if (payload.punishments && typeof payload.punishments === 'object') {
+            setPunishments(payload.punishments);
           }
           if (payload.fields && typeof payload.fields === 'object') {
             setFields(payload.fields);
@@ -275,6 +331,52 @@ export default function AdminPanel({
     [schema]
   );
 
+  const punicoesAtivas = useMemo(
+    () => (Array.isArray(punishments?.active) ? punishments.active : []),
+    [punishments]
+  );
+  const historicoPunicoes = useMemo(
+    () => (Array.isArray(punishments?.history) ? punishments.history : []),
+    [punishments]
+  );
+
+  const totalBanidosAtivos = useMemo(
+    () => punicoesAtivas.filter((p) => p.kind === 'ban').length,
+    [punicoesAtivas]
+  );
+  const totalMutadosAtivos = useMemo(
+    () => punicoesAtivas.filter((p) => p.kind === 'mute').length,
+    [punicoesAtivas]
+  );
+
+  const punicoesAtivasFiltradas = useMemo(() => {
+    const q = buscaPunicoes.trim().toLowerCase();
+    return punicoesAtivas.filter((item) => {
+      if (filtroTipoAtivo !== 'todos' && item.kind !== filtroTipoAtivo) return false;
+      if (!q) return true;
+      return (
+        String(item.name || '').toLowerCase().includes(q) ||
+        String(item.username || '').toLowerCase().includes(q) ||
+        String(item.userId || '').includes(q) ||
+        String(item.reason || '').toLowerCase().includes(q) ||
+        String(item.moderatorName || '').toLowerCase().includes(q)
+      );
+    });
+  }, [punicoesAtivas, filtroTipoAtivo, buscaPunicoes]);
+
+  const historicoFiltrado = useMemo(() => {
+    const q = buscaPunicoes.trim().toLowerCase();
+    if (!q) return historicoPunicoes;
+    return historicoPunicoes.filter(
+      (item) =>
+        String(item.name || '').toLowerCase().includes(q) ||
+        String(item.username || '').toLowerCase().includes(q) ||
+        String(item.userId || '').includes(q) ||
+        String(item.lastReason || '').toLowerCase().includes(q) ||
+        String(item.lastModeratorName || '').toLowerCase().includes(q)
+    );
+  }, [historicoPunicoes, buscaPunicoes]);
+
   const alteracoesPendentes = useMemo(() => {
     const diffs = {};
     for (const item of schema) {
@@ -311,6 +413,7 @@ export default function AdminPanel({
     if (data.fields) setFields(data.fields);
     if (data.botStatus) setBotStatus(data.botStatus);
     if (Array.isArray(data.channels)) setChannels(data.channels);
+    if (data.punishments && typeof data.punishments === 'object') setPunishments(data.punishments);
     return data;
   };
 
@@ -815,6 +918,261 @@ export default function AdminPanel({
           </div>
         </div>
       </form>
+
+      {/* Seção 3: Jogadores Punidos e Punições Ativas */}
+      <section className="admin-painel-secao" aria-label="Jogadores punidos e punições ativas">
+        <div className="admin-secao-topo">
+          <div className="admin-secao-titulo-grupo">
+            <div className="admin-banner-icone">
+              <IconeEscudo />
+            </div>
+            <div>
+              <h2>Jogadores Punidos</h2>
+              <p>
+                Acompanhe banimentos e mutes ativos no Discord em tempo real, além do histórico
+                registrado pela equipe.
+              </p>
+            </div>
+          </div>
+
+          <div className="admin-punicoes-resumo">
+            <span className={`pill-punicao ${punicoesAtivas.length > 0 ? 'alerta' : 'limpo'}`}>
+              {punicoesAtivas.length}{' '}
+              {punicoesAtivas.length === 1 ? 'punição ativa' : 'punições ativas'}
+            </span>
+            <span className="pill-meta">{totalBanidosAtivos} ban(s)</span>
+            <span className="pill-meta">{totalMutadosAtivos} mute(s)</span>
+            {punishments?.updatedAt && (
+              <span className="pill-meta">
+                Atualizado: {formatarDataHoraCurta(punishments.updatedAt)}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="admin-punicoes-barra">
+          <div className="admin-punicoes-tabs" role="tablist" aria-label="Tipo de lista de punições">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={abaPunicoes === 'ativas'}
+              className={`admin-tab-btn ${abaPunicoes === 'ativas' ? 'ativa' : ''}`}
+              onClick={() => setAbaPunicoes('ativas')}
+            >
+              Punições Ativas ({punicoesAtivas.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={abaPunicoes === 'historico'}
+              className={`admin-tab-btn ${abaPunicoes === 'historico' ? 'ativa' : ''}`}
+              onClick={() => setAbaPunicoes('historico')}
+            >
+              Histórico ({historicoPunicoes.length})
+            </button>
+          </div>
+
+          <div className="admin-punicoes-controles">
+            {abaPunicoes === 'ativas' && (
+              <div className="admin-filtros-grupo">
+                {[
+                  { id: 'todos', label: 'Todos' },
+                  { id: 'ban', label: 'Banidos' },
+                  { id: 'mute', label: 'Mutados' },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    className={`admin-filtro-pill ${filtroTipoAtivo === f.id ? 'selecionado' : ''}`}
+                    onClick={() => setFiltroTipoAtivo(f.id)}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <input
+              type="search"
+              className="admin-input admin-busca-punicoes"
+              placeholder="Buscar por nome, @usuário, ID ou motivo..."
+              value={buscaPunicoes}
+              onChange={(e) => setBuscaPunicoes(e.target.value)}
+            />
+          </div>
+        </div>
+
+        {punishments?.partialBanList && abaPunicoes === 'ativas' && (
+          <div className="aviso-status">
+            <small>
+              Aviso: o bot não teve permissão para consultar banimentos permanentes do Discord;
+              exibindo apenas banimentos temporários e mutes ativos.
+            </small>
+          </div>
+        )}
+
+        {abaPunicoes === 'ativas' ? (
+          punicoesAtivasFiltradas.length === 0 ? (
+            <div className="admin-punicoes-vazio">
+              {punicoesAtivas.length === 0
+                ? 'Nenhuma punição ativa no servidor no momento.'
+                : 'Nenhum jogador encontrado com esse filtro.'}
+            </div>
+          ) : (
+            <div className="admin-punicoes-lista">
+              {punicoesAtivasFiltradas.map((item) => (
+                <article
+                  key={`${item.kind}-${item.userId}`}
+                  className={`admin-punicao-card tipo-${item.kind}`}
+                >
+                  <div className="admin-punicao-topo">
+                    <div className="admin-punicao-usuario">
+                      {item.avatar ? (
+                        <img
+                          src={item.avatar}
+                          alt={item.name}
+                          className="admin-punicao-avatar"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="admin-punicao-avatar fallback" aria-hidden="true">
+                          {iniciaisDoNome(item.name)}
+                        </div>
+                      )}
+                      <div className="admin-punicao-nome-grupo">
+                        <strong>{item.name}</strong>
+                        <span className="admin-punicao-sub">
+                          {item.username ? `@${item.username} • ` : ''}
+                          ID {item.userId}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="admin-punicao-badges">
+                      <span className={`pill-punicao ${item.kind === 'ban' ? 'ban' : 'mute'}`}>
+                        {item.kind === 'ban'
+                          ? item.permanent
+                            ? 'Banido • Permanente'
+                            : 'Banido • Temporário'
+                          : 'Mutado'}
+                      </span>
+                      <span className="pill-tempo-restante">{formatarTempoRestante(item)}</span>
+                    </div>
+                  </div>
+
+                  <div className="admin-punicao-detalhes">
+                    <p className="admin-punicao-motivo">
+                      <span>Motivo:</span> {item.reason || 'Sem motivo informado'}
+                    </p>
+                    <div className="admin-punicao-meta-linha">
+                      {item.moderatorName && (
+                        <span>
+                          Aplicado por: <strong>{item.moderatorName}</strong>
+                        </span>
+                      )}
+                      {item.expiresAt && !item.permanent && (
+                        <span>
+                          Expira em: <strong>{formatarDataHoraCurta(item.expiresAt)}</strong>
+                        </span>
+                      )}
+                      {item.appliedAt && (
+                        <span>
+                          Em: <strong>{formatarDataHoraCurta(item.appliedAt)}</strong>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )
+        ) : historicoFiltrado.length === 0 ? (
+          <div className="admin-punicoes-vazio">
+            {historicoPunicoes.length === 0
+              ? 'Nenhum histórico de punições registrado pelo bot ainda.'
+              : 'Nenhum registro encontrado com essa busca.'}
+          </div>
+        ) : (
+          <div className="admin-punicoes-lista">
+            {historicoFiltrado.map((item) => (
+              <article key={`hist-${item.userId}`} className="admin-punicao-card">
+                <div className="admin-punicao-topo">
+                  <div className="admin-punicao-usuario">
+                    {item.avatar ? (
+                      <img
+                        src={item.avatar}
+                        alt={item.name}
+                        className="admin-punicao-avatar"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="admin-punicao-avatar fallback" aria-hidden="true">
+                        {iniciaisDoNome(item.name)}
+                      </div>
+                    )}
+                    <div className="admin-punicao-nome-grupo">
+                      <strong>{item.name}</strong>
+                      <span className="admin-punicao-sub">
+                        {item.username ? `@${item.username} • ` : ''}
+                        ID {item.userId}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="admin-punicao-badges">
+                    {item.activeKind === 'ban' ? (
+                      <span className="pill-punicao ban">Banido agora</span>
+                    ) : item.activeKind === 'mute' ? (
+                      <span className="pill-punicao mute">Mutado agora</span>
+                    ) : (
+                      <span className="pill-meta">
+                        {item.inGuild ? 'No servidor' : 'Fora do servidor'}
+                      </span>
+                    )}
+                    {item.banCount > 0 && (
+                      <span className="pill-meta">
+                        {item.banCount} {item.banCount === 1 ? 'ban' : 'bans'}
+                      </span>
+                    )}
+                    {item.muteCount > 0 && (
+                      <span className="pill-meta">
+                        {item.muteCount} {item.muteCount === 1 ? 'mute' : 'mutes'}
+                      </span>
+                    )}
+                    {item.kickCount > 0 && (
+                      <span className="pill-meta">
+                        {item.kickCount} {item.kickCount === 1 ? 'kick' : 'kicks'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="admin-punicao-detalhes">
+                  <p className="admin-punicao-motivo">
+                    <span>Última ({formatarAcaoPunicao(item.lastAction)}):</span>{' '}
+                    {item.lastReason || 'Sem motivo informado'}
+                  </p>
+                  <div className="admin-punicao-meta-linha">
+                    {item.lastModeratorName && (
+                      <span>
+                        Moderador: <strong>{item.lastModeratorName}</strong>
+                      </span>
+                    )}
+                    {item.lastPunishmentAt && (
+                      <span>
+                        Última data: <strong>{formatarDataHoraCurta(item.lastPunishmentAt)}</strong>
+                      </span>
+                    )}
+                    <span>
+                      Total: <strong>{item.totalCount}</strong>
+                    </span>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
     </section>
   );
 }
