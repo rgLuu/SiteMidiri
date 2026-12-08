@@ -2,6 +2,12 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.7] - 2026-12-08
+- Integração bidirecional em tempo real entre o painel `/admin` e o **MidiriBOT** via REST (`POST /api/bot/config/sync`) e SSE (`GET /api/bot/config/stream` e `GET /api/admin/bot/stream`).
+- Novos controles administrativos em `/admin` para ativar/desativar módulos do bot (Pontos e Call, Boas-vindas, Quiz, Música, Diversão, Playtime e Moderação) com aplicação instantânea.
+- Edição de canais do Discord (com seletor automático `#canal`) e parâmetros de pontos, cooldown e quiz diretamente pelo painel web.
+- Remoção do módulo legado de Top de Mensagens (`botStats.js`).
+
 ## [v0.6] - 2026-12-07
 - Autenticação administrativa via **Google OAuth2** (Authorization Code + PKCE + proteção CSRF `state`) com sessão assinada em cookie `HttpOnly`.
 - Restrição estrita de login e permissões administrativas apenas para a conta autorizada (validada no callback, na sessão e em todas as rotas `/api/admin/*`).
