@@ -2,6 +2,11 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.9] - 2026-12-08
+- Nova seção **Jogadores Punidos** no painel `/admin` exibindo **Punições Ativas** (banimentos permanentes, temporários e mutes com tempo restante) e **Histórico** em tempo real via SSE.
+- Filtros rápidos (**Todos**, **Banidos**, **Mutados**) e busca por nome, `@usuário`, ID ou motivo na lista de punições.
+- Recepção e validação do bloco `punishments` em `POST /api/bot/config/sync` (sincronizado automaticamente com o **MidiriBOT**).
+
 ## [v0.8] - 2026-12-08
 - Exibição dos canais atualmente ativos (`Ativo agora: #canal / ID`) nas opções de Canal de Entrada de Novos Players (Boas-vindas), Canal do Quiz e Canal de Logs / Anúncios de Moderação em `/admin`.
 - Novo editor completo do **Texto de Boas-vindas** no painel administrativo (com contador de caracteres e botão para restaurar o texto padrão).
