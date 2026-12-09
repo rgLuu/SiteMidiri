@@ -1,12 +1,15 @@
 import crypto from 'node:crypto';
-import { isGoogleOAuthConfigured, loadEnvConfig } from './envConfig.js';
+import {
+  isGoogleOAuthConfigured,
+  loadEnvConfig,
+  parseAllowedAdminEmails,
+} from './envConfig.js';
 
 /**
- * Único e-mail autorizado a realizar login e possuir permissões de administrador.
- * Mesmo que alguma conta externa tente acessar ou apresente token válido,
- * apenas este endereço verificado pelo Google recebe acesso administrativo.
+ * Os e-mails autorizados a acessar o painel administrativo são carregados
+ * exclusivamente da variável de ambiente ADMIN_ALLOWED_EMAILS (.env / Render).
+ * Se a variável estiver vazia ou ausente, nenhum usuário recebe acesso (fail-closed).
  */
-export const ALLOWED_ADMIN_EMAIL = 'lusilva.lia@gmail.com';
 
 const SESSION_COOKIE_NAME = 'midiri_admin_session';
 const OAUTH_STATE_COOKIE_NAME = 'midiri_oauth_state';
@@ -32,11 +35,19 @@ export function normalizeEmail(rawEmail) {
   return rawEmail.trim().toLowerCase();
 }
 
-export function isAuthorizedAdminIdentity(email, emailVerified) {
+export function isAuthorizedAdminIdentity(email, emailVerified, config = loadEnvConfig()) {
   if (emailVerified !== true) return false;
   const normalized = normalizeEmail(email);
   if (!normalized) return false;
-  return safeStringEquals(normalized, ALLOWED_ADMIN_EMAIL);
+  const allowedEmails = parseAllowedAdminEmails(config);
+  if (allowedEmails.length === 0) return false;
+  let matched = false;
+  for (const allowed of allowedEmails) {
+    if (safeStringEquals(normalized, allowed)) {
+      matched = true;
+    }
+  }
+  return matched;
 }
 
 function getSigningKey(config) {
@@ -203,8 +214,8 @@ class AdminAuthService {
   }
 
   /**
-   * Valida o cookie de sessão e reafirma estritamente que o usuário é
-   * o único administrador autorizado (ALLOWED_ADMIN_EMAIL com e-mail verificado).
+   * Valida o cookie de sessão e reafirma estritamente que o usuário está
+   * na lista ADMIN_ALLOWED_EMAILS do .env com e-mail verificado pelo Google.
    */
   getAdminSession(req) {
     const config = loadEnvConfig();
@@ -216,13 +227,14 @@ class AdminAuthService {
     if (!payload) return null;
 
     if (payload.role !== 'admin') return null;
-    if (!isAuthorizedAdminIdentity(payload.email, payload.emailVerified)) {
+    const normalizedEmail = normalizeEmail(payload.email);
+    if (!isAuthorizedAdminIdentity(normalizedEmail, payload.emailVerified, config)) {
       return null;
     }
 
     return {
       sub: typeof payload.sub === 'string' ? payload.sub : null,
-      email: ALLOWED_ADMIN_EMAIL,
+      email: normalizedEmail,
       emailVerified: true,
       name: typeof payload.name === 'string' && payload.name.trim() ? payload.name.trim() : 'Administrador',
       picture: sanitizeAvatarUrl(payload.picture),
@@ -237,11 +249,16 @@ class AdminAuthService {
    * Guard reutilizável para todas as rotas administrativas presentes e futuras.
    */
   requireAdmin(req, res) {
+    const config = loadEnvConfig();
     const session = this.getAdminSession(req);
-    if (!session || !session.isAdmin || !isAuthorizedAdminIdentity(session.email, session.emailVerified)) {
+    if (
+      !session ||
+      !session.isAdmin ||
+      !isAuthorizedAdminIdentity(session.email, session.emailVerified, config)
+    ) {
       sendJson(res, 403, {
         ok: false,
-        error: 'Acesso negado. Apenas o administrador autorizado pode acessar este recurso.',
+        error: 'Acesso negado. Apenas administradores autorizados podem acessar este recurso.',
       });
       return null;
     }
@@ -381,8 +398,8 @@ class AdminAuthService {
       const email = normalizeEmail(profile?.email);
       const emailVerified = profile?.email_verified === true;
 
-      // Bloqueio estrito: somente lusilva.lia@gmail.com (verificado pelo Google) pode entrar
-      if (!isAuthorizedAdminIdentity(email, emailVerified)) {
+      // Bloqueio estrito: somente e-mails verificados presentes em ADMIN_ALLOWED_EMAILS podem entrar
+      if (!isAuthorizedAdminIdentity(email, emailVerified, config)) {
         sendRedirect(res, '/admin?error=unauthorized', [clearedStateCookie, clearedSessionCookie]);
         return;
       }
@@ -390,7 +407,7 @@ class AdminAuthService {
       const now = Date.now();
       const sessionPayload = {
         sub: typeof profile?.sub === 'string' ? profile.sub : '',
-        email: ALLOWED_ADMIN_EMAIL,
+        email,
         emailVerified: true,
         name:
           typeof profile?.name === 'string' && profile.name.trim()

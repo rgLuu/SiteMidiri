@@ -71,6 +71,7 @@ export function loadEnvConfig() {
     GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET || '',
     GOOGLE_REDIRECT_URI: process.env.GOOGLE_REDIRECT_URI || '',
     ADMIN_SESSION_SECRET: process.env.ADMIN_SESSION_SECRET || '',
+    ADMIN_ALLOWED_EMAILS: process.env.ADMIN_ALLOWED_EMAILS || '',
   };
 
   if (fs.existsSync(ENV_PATH)) {
@@ -166,6 +167,21 @@ export function isKineticConfigured(config) {
   );
 }
 
+export function parseAllowedAdminEmails(config = loadEnvConfig()) {
+  const raw = typeof config?.ADMIN_ALLOWED_EMAILS === 'string' ? config.ADMIN_ALLOWED_EMAILS : '';
+  if (!raw.trim()) return [];
+  const seen = new Set();
+  const emails = [];
+  for (const part of raw.split(/[\s,;]+/)) {
+    const cleaned = part.trim().toLowerCase();
+    if (!cleaned || !cleaned.includes('@') || cleaned.includes('seu_email')) continue;
+    if (seen.has(cleaned)) continue;
+    seen.add(cleaned);
+    emails.push(cleaned);
+  }
+  return emails;
+}
+
 export function isGoogleOAuthConfigured(config) {
   const clientId = (config.GOOGLE_CLIENT_ID || '').trim();
   const clientSecret = (config.GOOGLE_CLIENT_SECRET || '').trim();
@@ -173,7 +189,8 @@ export function isGoogleOAuthConfigured(config) {
     clientId &&
       clientSecret &&
       !clientId.includes('SEU_GOOGLE_CLIENT_ID') &&
-      !clientSecret.includes('SEU_GOOGLE_CLIENT_SECRET')
+      !clientSecret.includes('SEU_GOOGLE_CLIENT_SECRET') &&
+      parseAllowedAdminEmails(config).length > 0
   );
 }
 

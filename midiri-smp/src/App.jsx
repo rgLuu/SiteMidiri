@@ -3,7 +3,6 @@ import AdminPanel from './AdminPanel.jsx';
 import './App.css';
 
 const DISCORD_INVITE_URL = 'https://discord.gg/midirismp';
-const ALLOWED_ADMIN_EMAIL = 'lusilva.lia@gmail.com';
 
 const LINKS_RELACIONADOS = [
   {
@@ -292,8 +291,7 @@ function App() {
         }
         const data = await res.json();
         const emailValido =
-          typeof data?.user?.email === 'string' &&
-          data.user.email.trim().toLowerCase() === ALLOWED_ADMIN_EMAIL;
+          typeof data?.user?.email === 'string' && data.user.email.trim().includes('@');
         const adminAutorizado = Boolean(data?.authenticated && data?.isAdmin && emailValido);
 
         if (!cancelado) {

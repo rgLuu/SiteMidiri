@@ -4,7 +4,6 @@ import DiscordFormattingHints, { renderDiscordPreviewText } from './DiscordForma
 import EmbedBuilder from './EmbedBuilder.jsx';
 import QuizManager from './QuizManager.jsx';
 
-const ALLOWED_ADMIN_EMAIL = 'lusilva.lia@gmail.com';
 const WELCOME_PREVIEW_IMAGE_URL = 'https://i.imgur.com/nGzBCtQ.png';
 
 const ERROS_OAUTH = {
@@ -16,7 +15,7 @@ const ERROS_OAUTH = {
   not_configured: {
     titulo: 'Google OAuth não configurado',
     descricao:
-      'Configure GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET nas variáveis de ambiente (.env ou Render) para habilitar o login.',
+      'Configure GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET e ADMIN_ALLOWED_EMAILS nas variáveis de ambiente (.env ou Render) para habilitar o login.',
   },
   cancelled: {
     titulo: 'Login cancelado',
@@ -218,7 +217,7 @@ export default function AdminPanel({
     auth.authenticated &&
       auth.isAdmin &&
       typeof auth.user?.email === 'string' &&
-      auth.user.email.trim().toLowerCase() === ALLOWED_ADMIN_EMAIL
+      auth.user.email.trim().includes('@')
   );
 
   useEffect(() => {

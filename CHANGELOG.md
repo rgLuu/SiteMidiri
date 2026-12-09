@@ -2,6 +2,10 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.12.1] - 2026-12-09
+- Lista de administradores autorizados movida exclusivamente para a variável de ambiente `ADMIN_ALLOWED_EMAILS` (`.env` / Render), removendo e-mails fixos do código-fonte e bloqueando acessos por padrão caso a variável não esteja configurada (*fail-closed*).
+- Sessão administrativa passa a registrar o e-mail verificado individual de cada administrador autorizado, mantendo auditoria precisa nas alterações do bot.
+
 ## [v0.12] - 2026-12-09
 - Nova pré-visualização ao vivo estilo Discord na aba de criar/editar **Webhooks Salvos** no Gerador de Embeds.
 - Ajuste no seletor pesquisável de canais (`ChannelSearchSelect`): IDs ocultos na lista de opções, exibidos apenas quando um canal está selecionado, com quebra de linha automática para textos longos.
