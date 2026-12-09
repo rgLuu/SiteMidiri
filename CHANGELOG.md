@@ -2,6 +2,11 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.10] - 2026-12-09
+- Ajuste de UX nos blocos de **Canais e Parâmetros** em `/admin`: o seletor de canal e os campos só abrem/focam ao clicar diretamente na caixa de seleção/input, e não mais no card inteiro.
+- Novo **Gerador de Embeds** completo no painel `/admin` com pré-visualização ao vivo estilo Discord, suporte a envio pelo **MidiriBOT** ou via **Webhook** (automático no canal ou URL personalizada) e lista de embeds salvos para edição rápida.
+- Substituição segura de embeds já publicados: modal de confirmação avisando que a mensagem antiga será apagada no Discord antes do envio do novo embed editado.
+
 ## [v0.9] - 2026-12-08
 - Nova seção **Jogadores Punidos** no painel `/admin` exibindo **Punições Ativas** (banimentos permanentes, temporários e mutes com tempo restante) e **Histórico** em tempo real via SSE.
 - Filtros rápidos (**Todos**, **Banidos**, **Mutados**) e busca por nome, `@usuário`, ID ou motivo na lista de punições.
