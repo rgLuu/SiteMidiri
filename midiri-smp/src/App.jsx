@@ -207,6 +207,16 @@ function App() {
   const [mostrarBotaoNovas, setMostrarBotaoNovas] = useState(false);
   const [rotaAdmin, setRotaAdmin] = useState(() => obterEstadoUrl().isAdminRoute);
   const [erroOAuth, setErroOAuth] = useState(() => obterEstadoUrl().erroOAuth);
+  const [introFase, setIntroFase] = useState(() => {
+    if (obterEstadoUrl().isAdminRoute) return 'done';
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return 'done';
+    }
+    return 'livro'; // 'livro' -> 'logo' -> 'saindo' -> 'done'
+  });
   const [authAdmin, setAuthAdmin] = useState({
     loading: true,
     configured: false,
@@ -321,6 +331,28 @@ function App() {
       window.removeEventListener('popstate', onPopState);
     };
   }, []);
+
+  // ==========================================
+  // EFEITO 0B: Animação breve de abertura (livro -> logo -> site)
+  // ==========================================
+  const introConcluida = introFase === 'done';
+  useEffect(() => {
+    if (introConcluida) return undefined;
+    const t1 = setTimeout(() => setIntroFase('logo'), 820);
+    const t2 = setTimeout(() => setIntroFase('saindo'), 1480);
+    const t3 = setTimeout(() => setIntroFase('done'), 1950);
+
+    const pularIntro = (e) => {
+      if (e.key === 'Escape') setIntroFase('done');
+    };
+    window.addEventListener('keydown', pularIntro);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(t3);
+      window.removeEventListener('keydown', pularIntro);
+    };
+  }, [introConcluida]);
 
   // ==========================================
   // EFEITO 1: Conexão em Tempo Real (SSE + fallback REST)
@@ -568,6 +600,29 @@ function App() {
   // ==========================================
   return (
     <div className={`app-wrapper ${temaClaro ? 'tema-claro' : ''} ${uiOculta ? 'ui-oculta' : ''}`}>
+      {/* Abertura breve com o livro -> logo Midiri SMP -> revela o site */}
+      {!rotaAdmin && introFase !== 'done' && (
+        <div
+          className={`intro-splash fase-${introFase}`}
+          onClick={() => setIntroFase('done')}
+          role="presentation"
+        >
+          <div className="intro-logo-stage">
+            <img
+              src="/midiri-logo.png"
+              alt="Midiri SMP"
+              className="intro-img-texto"
+            />
+            <img
+              src="/midiri-livro-logo.png"
+              alt=""
+              aria-hidden="true"
+              className="intro-img-livro"
+            />
+          </div>
+        </div>
+      )}
+
       {/* Fundo com o mapa de Midiri (fica 100% visível ao ocultar menus) */}
       <div className={`mapa-fundo ${uiOculta ? 'modo-mapa' : ''}`} aria-hidden="true" />
 
@@ -888,7 +943,6 @@ function App() {
 
       <footer className="site-footer">
         <div className="footer-interno">
-          <p className="footer-credito">site feito por: Lu - Msmp9</p>
           <div className="footer-redes">
             {REDES_SOCIAIS.map((rede) => (
               <a
@@ -901,7 +955,6 @@ function App() {
                 title={rede.nome}
               >
                 <IconeRedeSocial tipo={rede.tipo} />
-                <span>{rede.nome}</span>
               </a>
             ))}
           </div>

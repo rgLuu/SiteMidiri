@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
+import ChannelSearchSelect from './ChannelSearchSelect.jsx';
+import DiscordFormattingHints, { renderDiscordPreviewText } from './DiscordFormattingHints.jsx';
 import EmbedBuilder from './EmbedBuilder.jsx';
 
 const ALLOWED_ADMIN_EMAIL = 'lusilva.lia@gmail.com';
+const WELCOME_PREVIEW_IMAGE_URL = 'https://i.imgur.com/nGzBCtQ.png';
 
 const ERROS_OAUTH = {
   unauthorized: {
@@ -191,6 +194,8 @@ export default function AdminPanel({
   const [botStatus, setBotStatus] = useState(null);
   const [channels, setChannels] = useState([]);
   const [embeds, setEmbeds] = useState([]);
+  const [webhooks, setWebhooks] = useState([]);
+  const [enviandoTesteBoasVindas, setEnviandoTesteBoasVindas] = useState(false);
   const [punishments, setPunishments] = useState({
     updatedAt: null,
     active: [],
@@ -247,6 +252,9 @@ export default function AdminPanel({
             if (Array.isArray(cfgData.embeds)) {
               setEmbeds(cfgData.embeds);
             }
+            if (Array.isArray(cfgData.webhooks)) {
+              setWebhooks(cfgData.webhooks);
+            }
             if (cfgData.punishments && typeof cfgData.punishments === 'object') {
               setPunishments(cfgData.punishments);
             }
@@ -282,6 +290,9 @@ export default function AdminPanel({
           }
           if (Array.isArray(payload.embeds)) {
             setEmbeds(payload.embeds);
+          }
+          if (Array.isArray(payload.webhooks)) {
+            setWebhooks(payload.webhooks);
           }
           if (payload.punishments && typeof payload.punishments === 'object') {
             setPunishments(payload.punishments);
@@ -319,7 +330,10 @@ export default function AdminPanel({
   }, [temPermissaoAdmin]);
 
   const modulosSchema = useMemo(
-    () => schema.filter((item) => item.category === 'modules'),
+    () =>
+      schema
+        .filter((item) => item.category === 'modules')
+        .sort((a, b) => String(a.label || '').localeCompare(String(b.label || ''), 'pt-BR')),
     [schema]
   );
   const canaisSchema = useMemo(
@@ -479,6 +493,54 @@ export default function AdminPanel({
   const handleDescartarAjustes = () => {
     setDraft(extrairDraftValores(schema, fields));
     setAvisoBot(null);
+  };
+
+  const handleTestarBoasVindas = async () => {
+    const canalDestino =
+      (draft['settings.welcomeChannelId'] ?? fields?.['settings.welcomeChannelId']?.value ?? '').trim();
+    const textoAtual =
+      draft['settings.welcomeMessage'] ??
+      fields?.['settings.welcomeMessage']?.value ??
+      welcomeTextItem?.defaultValue ??
+      '';
+
+    if (!canalDestino) {
+      setAvisoBot({
+        tipo: 'erro',
+        texto: 'Selecione um Canal de Entrada de Novos Players (Boas-vindas) antes de enviar o teste.',
+      });
+      return;
+    }
+
+    setEnviandoTesteBoasVindas(true);
+    setAvisoBot(null);
+    try {
+      const res = await fetch('/api/admin/bot/welcome/test', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          channelId: canalDestino,
+          description: textoAtual,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'Não foi possível enviar o teste de boas-vindas.');
+      }
+      const chLabel = data.channelName ? `#${data.channelName}` : `ID ${data.channelId}`;
+      setAvisoBot({
+        tipo: 'ok',
+        texto: `Mensagem de teste de boas-vindas enviada com sucesso em ${chLabel}!`,
+      });
+    } catch (err) {
+      setAvisoBot({
+        tipo: 'erro',
+        texto: err?.message || 'Erro ao enviar teste de boas-vindas.',
+      });
+    } finally {
+      setEnviandoTesteBoasVindas(false);
+    }
   };
 
   const handleSair = async () => {
@@ -795,7 +857,6 @@ export default function AdminPanel({
                 const valorAtivo = valorAtivoRaw ? String(valorAtivoRaw) : '';
                 const canalAtivoObj = channels.find((c) => c.id === valorAtivo) || null;
                 const valor = draft[item.key] ?? valorAtivo;
-                const canalPresente = channels.some((c) => c.id === valor);
 
                 return (
                   <div key={item.key} className="admin-campo">
@@ -813,39 +874,15 @@ export default function AdminPanel({
                       </strong>
                     </div>
 
-                    {channels.length > 0 ? (
-                      <select
-                        className="admin-input"
-                        aria-label={item.label}
-                        value={valor}
-                        onChange={(e) =>
-                          setDraft((prev) => ({ ...prev, [item.key]: e.target.value }))
-                        }
-                      >
-                        <option value="">Nenhum / Desativado</option>
-                        {valor && !canalPresente && (
-                          <option value={valor}>Canal atual ({valor})</option>
-                        )}
-                        {channels.map((ch) => (
-                          <option key={ch.id} value={ch.id}>
-                            #{ch.name}
-                            {ch.category ? ` (${ch.category})` : ''}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        className="admin-input"
-                        aria-label={item.label}
-                        placeholder="ID numérico do canal (ex: 1177273407579103262)"
-                        value={valor}
-                        onChange={(e) =>
-                          setDraft((prev) => ({ ...prev, [item.key]: e.target.value }))
-                        }
-                      />
-                    )}
+                    <ChannelSearchSelect
+                      channels={channels}
+                      value={valor}
+                      onChange={(novoId) =>
+                        setDraft((prev) => ({ ...prev, [item.key]: novoId }))
+                      }
+                      ariaLabel={item.label}
+                      emptyLabel="Nenhum / Desativado"
+                    />
                   </div>
                 );
               })}
@@ -856,44 +893,113 @@ export default function AdminPanel({
             <div className="admin-config-grupo">
               <div className="admin-welcome-topo">
                 <h3>Mensagem de Boas-vindas</h3>
-                <button
-                  type="button"
-                  className="btn-admin-link"
-                  onClick={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      [welcomeTextItem.key]: welcomeTextItem.defaultValue || '',
-                    }))
-                  }
-                >
-                  Restaurar texto padrão
-                </button>
+                <div className="admin-form-acoes">
+                  <button
+                    type="button"
+                    className="btn-admin-link"
+                    onClick={() =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        [welcomeTextItem.key]: welcomeTextItem.defaultValue || '',
+                      }))
+                    }
+                  >
+                    Restaurar texto padrão
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-admin-secundario"
+                    onClick={handleTestarBoasVindas}
+                    disabled={enviandoTesteBoasVindas}
+                  >
+                    {enviandoTesteBoasVindas ? 'Enviando teste...' : 'Enviar teste no Discord'}
+                  </button>
+                </div>
               </div>
-              <div className="admin-campo admin-campo-full">
-                <span className="admin-campo-label">{welcomeTextItem.label}</span>
-                <span className="admin-campo-desc">{welcomeTextItem.description}</span>
-                <textarea
-                  className="admin-input admin-textarea"
-                  aria-label={welcomeTextItem.label}
-                  rows={10}
-                  maxLength={welcomeTextItem.maxLength || 3500}
-                  value={draft[welcomeTextItem.key] ?? welcomeTextItem.defaultValue ?? ''}
-                  onChange={(e) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      [welcomeTextItem.key]: e.target.value,
-                    }))
-                  }
-                />
-                <div className="admin-welcome-rodape">
-                  <span>
-                    Use <code>**negrito**</code> para destaque e <code>&lt;#ID_DO_CANAL&gt;</code>{' '}
-                    para mencionar canais.
-                  </span>
-                  <strong>
-                    {(draft[welcomeTextItem.key] ?? welcomeTextItem.defaultValue ?? '').length}/
-                    {welcomeTextItem.maxLength || 3500}
-                  </strong>
+
+              <div className="admin-welcome-split">
+                <div className="admin-campo admin-campo-full">
+                  <span className="admin-campo-label">{welcomeTextItem.label}</span>
+                  <span className="admin-campo-desc">{welcomeTextItem.description}</span>
+                  <textarea
+                    className="admin-input admin-textarea"
+                    aria-label={welcomeTextItem.label}
+                    rows={11}
+                    maxLength={welcomeTextItem.maxLength || 3500}
+                    value={draft[welcomeTextItem.key] ?? welcomeTextItem.defaultValue ?? ''}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        [welcomeTextItem.key]: e.target.value,
+                      }))
+                    }
+                  />
+                  <div className="admin-welcome-rodape">
+                    <span>Pré-visualização atualizada ao vivo ao lado.</span>
+                    <strong>
+                      {(draft[welcomeTextItem.key] ?? welcomeTextItem.defaultValue ?? '').length}/
+                      {welcomeTextItem.maxLength || 3500}
+                    </strong>
+                  </div>
+                  <DiscordFormattingHints />
+                </div>
+
+                <div className="admin-welcome-preview-col" aria-label="Pré-visualização da mensagem de boas-vindas no Discord">
+                  <div className="embed-preview-cabecalho">
+                    <h4>Pré-visualização (Discord)</h4>
+                    <span className="pill-meta">Boas-vindas</span>
+                  </div>
+                  <div className="discord-preview-canvas">
+                    <div className="discord-preview-msg-topo">
+                      <img src="/midiri-logo.png" alt="" className="discord-preview-avatar" />
+                      <div className="discord-preview-autor-linha">
+                        <strong>MidiriBOT</strong>
+                        <span className="discord-app-tag">APP</span>
+                        <span className="discord-preview-hora">Hoje às agora</span>
+                      </div>
+                    </div>
+
+                    <div className="discord-preview-content">
+                      <span className="discord-mention-pill">@{primeiroNome}</span>
+                    </div>
+
+                    <div
+                      className="discord-embed-card"
+                      style={{ borderLeftColor: '#9b59b6' }}
+                    >
+                      <div className="discord-embed-author">
+                        {adminUser?.picture && !avatarFalhou ? (
+                          <img
+                            src={adminUser.picture}
+                            alt=""
+                            className="discord-embed-author-icon"
+                            referrerPolicy="no-referrer"
+                          />
+                        ) : (
+                          <img src="/midiri-logo.png" alt="" className="discord-embed-author-icon" />
+                        )}
+                        <span>{`⋆﹒⁺ ₊ Olá Aventureire , ${primeiroNome}! ₊ ⁺﹒⋆`}</span>
+                      </div>
+
+                      <div className="discord-embed-desc">
+                        {renderDiscordPreviewText(
+                          draft[welcomeTextItem.key] ?? welcomeTextItem.defaultValue ?? '',
+                          channels
+                        )}
+                      </div>
+
+                      <img
+                        src={WELCOME_PREVIEW_IMAGE_URL}
+                        alt="Banner de boas-vindas Midiri"
+                        className="discord-embed-image"
+                      />
+
+                      <div className="discord-embed-footer">
+                        <img src="/midiri-logo.png" alt="" className="discord-embed-footer-icon" />
+                        <span>⋆  ୧⠀˚﹒ Em nome da aventura, agora temos membros!</span>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -934,9 +1040,11 @@ export default function AdminPanel({
       {/* Seção 3: Gerador de Embeds */}
       <EmbedBuilder
         embeds={embeds}
+        webhooks={webhooks}
         channels={channels}
         botConnected={Boolean(statusBotAtual?.sseConnected)}
         onEmbedsChange={setEmbeds}
+        onWebhooksChange={setWebhooks}
       />
 
       {/* Seção 4: Jogadores Punidos e Punições Ativas */}

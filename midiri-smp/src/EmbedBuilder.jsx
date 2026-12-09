@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import ChannelSearchSelect from './ChannelSearchSelect.jsx';
+import DiscordFormattingHints, { renderDiscordPreviewText } from './DiscordFormattingHints.jsx';
 
 const CORES_RAPIDAS = [
   '#9333ea',
@@ -35,6 +37,16 @@ function criarEmbedVazio(defaultChannelId = '') {
       fields: [],
     },
     lastDelivery: null,
+  };
+}
+
+function criarWebhookVazio() {
+  return {
+    id: null,
+    name: '',
+    avatarUrl: '',
+    channelId: '',
+    webhookUrl: '',
   };
 }
 
@@ -86,40 +98,33 @@ function formatarDataCurta(iso) {
   });
 }
 
-function renderTextoDiscordSimples(texto, channels) {
-  if (!texto) return null;
-  const canalPorId = new Map((channels || []).map((c) => [c.id, c.name]));
-  const linhas = texto.split('\n');
-  return linhas.map((linha, idx) => {
-    const formatada = linha.replace(/<#(\d{15,22})>/g, (_, cid) => {
-      const nome = canalPorId.get(cid);
-      return nome ? `#${nome}` : `#canal`;
-    });
-    return (
-      <span key={idx}>
-        {formatada}
-        {idx < linhas.length - 1 && <br />}
-      </span>
-    );
-  });
-}
-
 export default function EmbedBuilder({
   embeds,
+  webhooks,
   channels,
   botConnected,
   onEmbedsChange,
+  onWebhooksChange,
 }) {
   const [form, setForm] = useState(() => criarEmbedVazio(channels?.[0]?.id || ''));
   const [salvando, setSalvando] = useState(false);
   const [publicando, setPublicando] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
-  const [feedback, setFeedback] = useState(null); // { tipo: 'ok' | 'erro', texto: string }
+  const [feedback, setFeedback] = useState(null);
   const [modalSubstituirAberto, setModalSubstituirAberto] = useState(false);
   const [modalExcluirAberto, setModalExcluirAberto] = useState(false);
   const [apagarMensagemAoExcluir, setApagarMensagemAoExcluir] = useState(true);
 
+  // Estado do gerenciador de Webhooks salvos
+  const [whForm, setWhForm] = useState(() => criarWebhookVazio());
+  const [whPainelAberto, setWhPainelAberto] = useState(false);
+  const [salvandoWh, setSalvandoWh] = useState(false);
+  const [removendoWhId, setRemovendoWhId] = useState('');
+  const [whFeedback, setWhFeedback] = useState(null);
+  const [webhookSelecionadoPresetId, setWebhookSelecionadoPresetId] = useState('');
+
   const listaEmbeds = Array.isArray(embeds) ? embeds : [];
+  const listaWebhooks = Array.isArray(webhooks) ? webhooks : [];
   const registroAtualSalvo = form.id
     ? listaEmbeds.find((item) => item.id === form.id) || null
     : null;
@@ -135,6 +140,90 @@ export default function EmbedBuilder({
       ...prev,
       embed: { ...prev.embed, [campo]: valor },
     }));
+  };
+
+  const aplicarWebhookSalvoNoEmbed = (webhookId) => {
+    setWebhookSelecionadoPresetId(webhookId);
+    if (!webhookId) return;
+    const preset = listaWebhooks.find((w) => w.id === webhookId);
+    if (!preset) return;
+    setForm((prev) => ({
+      ...prev,
+      sendMode: 'webhook',
+      webhookName: preset.name || prev.webhookName,
+      webhookAvatarUrl: preset.avatarUrl || '',
+      webhookUrl: preset.webhookUrl || '',
+      channelId: preset.channelId || prev.channelId,
+    }));
+    setFeedback({
+      tipo: 'ok',
+      texto: `Dados do webhook "${preset.name}" copiados para este embed. Edições feitas aqui não alteram o webhook salvo.`,
+    });
+  };
+
+  const handleSalvarWebhook = async (e) => {
+    e.preventDefault();
+    if (!whForm.name.trim()) {
+      setWhFeedback({ tipo: 'erro', texto: 'Informe o nome do webhook.' });
+      return;
+    }
+    setSalvandoWh(true);
+    setWhFeedback(null);
+    try {
+      const res = await fetch('/api/admin/bot/webhooks', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          webhook: {
+            id: whForm.id || undefined,
+            name: whForm.name.trim(),
+            avatarUrl: whForm.avatarUrl.trim(),
+            channelId: whForm.channelId.trim() || null,
+            webhookUrl: whForm.webhookUrl.trim(),
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'Não foi possível salvar o webhook.');
+      }
+      if (Array.isArray(data.webhooks)) onWebhooksChange?.(data.webhooks);
+      setWhForm(criarWebhookVazio());
+      setWhFeedback({
+        tipo: 'ok',
+        texto: `Webhook "${data.webhook?.name}" salvo com sucesso.`,
+      });
+    } catch (err) {
+      setWhFeedback({ tipo: 'erro', texto: err?.message || 'Erro ao salvar webhook.' });
+    } finally {
+      setSalvandoWh(false);
+    }
+  };
+
+  const handleExcluirWebhook = async (wid) => {
+    setRemovendoWhId(wid);
+    setWhFeedback(null);
+    try {
+      const res = await fetch('/api/admin/bot/webhooks/delete', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: wid }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'Não foi possível remover o webhook.');
+      }
+      if (Array.isArray(data.webhooks)) onWebhooksChange?.(data.webhooks);
+      if (whForm.id === wid) setWhForm(criarWebhookVazio());
+      if (webhookSelecionadoPresetId === wid) setWebhookSelecionadoPresetId('');
+      setWhFeedback({ tipo: 'ok', texto: 'Webhook removido dos salvos.' });
+    } catch (err) {
+      setWhFeedback({ tipo: 'erro', texto: err?.message || 'Erro ao remover webhook.' });
+    } finally {
+      setRemovendoWhId('');
+    }
   };
 
   const adicionarField = () => {
@@ -183,11 +272,13 @@ export default function EmbedBuilder({
 
   const selecionarEmbedSalvo = (record) => {
     setForm(clonarEmbedParaFormulario(record));
+    setWebhookSelecionadoPresetId('');
     setFeedback(null);
   };
 
   const iniciarNovoEmbed = () => {
     setForm(criarEmbedVazio(channels?.[0]?.id || ''));
+    setWebhookSelecionadoPresetId('');
     setFeedback(null);
   };
 
@@ -339,7 +430,6 @@ export default function EmbedBuilder({
   const canalAtivoEntrega = entregaAtual?.channelId
     ? channels.find((c) => c.id === entregaAtual.channelId)
     : null;
-  const canalSelecionadoPresente = channels.some((c) => c.id === form.channelId);
 
   const emb = form.embed;
   const temPreviewEmbed = Boolean(
@@ -353,17 +443,26 @@ export default function EmbedBuilder({
   );
 
   return (
-    <section className="admin-painel-secao" aria-label="Gerador de Embeds para o Discord">
+    <section className="admin-painel-secao" aria-label="Gerador de Embeds e Webhooks para o Discord">
       <div className="admin-secao-topo">
         <div>
-          <h2>Gerador de Embeds</h2>
+          <h2>Gerador de Embeds e Webhooks</h2>
           <p>
-            Crie, salve e edite embeds personalizados do Discord com envio pelo{' '}
+            Crie webhooks reutilizáveis e configure embeds completos do Discord com envio pelo{' '}
             <strong>MidiriBOT</strong> ou por <strong>Webhook</strong>.
           </p>
         </div>
 
         <div className="admin-form-acoes">
+          <button
+            type="button"
+            className="btn-admin-secundario"
+            onClick={() => setWhPainelAberto((prev) => !prev)}
+          >
+            {whPainelAberto
+              ? 'Ocultar Webhooks'
+              : `Webhooks salvos (${listaWebhooks.length})`}
+          </button>
           <button
             type="button"
             className="btn-admin-secundario"
@@ -394,6 +493,161 @@ export default function EmbedBuilder({
           </button>
         </div>
       </div>
+
+      {/* Gerenciador de Webhooks Salvos (Presets reutilizáveis) */}
+      {whPainelAberto && (
+        <div className="webhook-manager-card">
+          <div className="embed-grupo-header">
+            <div>
+              <h3>Webhooks Salvos ({listaWebhooks.length})</h3>
+              <p className="admin-campo-desc">
+                Salve perfis de webhook (nome, avatar, canal padrão ou URL) para puxar rapidamente
+                ao criar embeds — sem que edições pontuais no embed alterem o perfil salvo.
+              </p>
+            </div>
+            {whForm.id && (
+              <button
+                type="button"
+                className="btn-admin-secundario"
+                onClick={() => setWhForm(criarWebhookVazio())}
+              >
+                + Novo Webhook
+              </button>
+            )}
+          </div>
+
+          {whFeedback && (
+            <div
+              className={whFeedback.tipo === 'erro' ? 'admin-alerta-erro' : 'admin-alerta-sucesso'}
+              role="status"
+            >
+              <span>{whFeedback.texto}</span>
+            </div>
+          )}
+
+          {listaWebhooks.length > 0 && (
+            <div className="webhook-presets-grid">
+              {listaWebhooks.map((wh) => {
+                const ch = wh.channelId ? channels.find((c) => c.id === wh.channelId) : null;
+                return (
+                  <div key={wh.id} className="webhook-preset-card">
+                    <div className="webhook-preset-info">
+                      {wh.avatarUrl ? (
+                        <img src={wh.avatarUrl} alt="" className="webhook-preset-avatar" />
+                      ) : (
+                        <div className="webhook-preset-avatar fallback" aria-hidden="true">
+                          {(wh.name || 'W')[0].toUpperCase()}
+                        </div>
+                      )}
+                      <div className="webhook-preset-texto">
+                        <strong>{wh.name}</strong>
+                        <span>
+                          {ch ? `#${ch.name}` : wh.channelId ? `ID ${wh.channelId}` : 'Sem canal fixo'}
+                          {wh.webhookUrl ? ' • URL customizada' : ' • Automático no canal'}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="webhook-preset-acoes">
+                      <button
+                        type="button"
+                        className="btn-field-mini"
+                        title="Usar neste embed"
+                        onClick={() => aplicarWebhookSalvoNoEmbed(wh.id)}
+                      >
+                        Usar
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-field-mini"
+                        title="Editar webhook salvo"
+                        onClick={() =>
+                          setWhForm({
+                            id: wh.id,
+                            name: wh.name || '',
+                            avatarUrl: wh.avatarUrl || '',
+                            channelId: wh.channelId || '',
+                            webhookUrl: wh.webhookUrl || '',
+                          })
+                        }
+                      >
+                        ✎
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-field-mini danger"
+                        title="Excluir webhook salvo"
+                        disabled={removendoWhId === wh.id}
+                        onClick={() => handleExcluirWebhook(wh.id)}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <form className="webhook-create-form" onSubmit={handleSalvarWebhook}>
+            <div className="embed-campos-2col">
+              <div className="admin-campo">
+                <span className="admin-campo-label">Nome do Webhook</span>
+                <input
+                  type="text"
+                  className="admin-input"
+                  placeholder="Ex.: Midiri Avisos, Narrador..."
+                  maxLength={80}
+                  value={whForm.name}
+                  onChange={(e) => setWhForm((prev) => ({ ...prev, name: e.target.value }))}
+                />
+              </div>
+              <div className="admin-campo">
+                <span className="admin-campo-label">URL do Avatar (opcional)</span>
+                <input
+                  type="url"
+                  className="admin-input"
+                  placeholder="https://.../avatar.png"
+                  value={whForm.avatarUrl}
+                  onChange={(e) => setWhForm((prev) => ({ ...prev, avatarUrl: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div className="embed-campos-2col">
+              <div className="admin-campo">
+                <span className="admin-campo-label">Canal padrão (opcional)</span>
+                <ChannelSearchSelect
+                  channels={channels}
+                  value={whForm.channelId}
+                  onChange={(cid) => setWhForm((prev) => ({ ...prev, channelId: cid }))}
+                  ariaLabel="Canal padrão do webhook"
+                  emptyLabel="Nenhum canal fixo"
+                />
+              </div>
+              <div className="admin-campo">
+                <span className="admin-campo-label">URL de Webhook do Discord (opcional)</span>
+                <input
+                  type="url"
+                  className="admin-input"
+                  placeholder="https://discord.com/api/webhooks/..."
+                  value={whForm.webhookUrl}
+                  onChange={(e) => setWhForm((prev) => ({ ...prev, webhookUrl: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div className="admin-form-acoes">
+              <button type="submit" className="btn-admin-salvar" disabled={salvandoWh}>
+                {salvandoWh
+                  ? 'Salvando...'
+                  : whForm.id
+                    ? 'Atualizar webhook salvo'
+                    : 'Criar e salvar webhook'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {feedback && (
         <div
@@ -510,38 +764,56 @@ export default function EmbedBuilder({
             </div>
 
             <div className="admin-campo">
-              <span className="admin-campo-label">Canal de destino</span>
-              {channels.length > 0 ? (
-                <select
-                  className="admin-input"
-                  value={form.channelId}
-                  onChange={(e) => atualizarRaiz('channelId', e.target.value)}
-                >
-                  <option value="">Selecione um canal...</option>
-                  {form.channelId && !canalSelecionadoPresente && (
-                    <option value={form.channelId}>Canal salvo ({form.channelId})</option>
-                  )}
-                  {channels.map((ch) => (
-                    <option key={ch.id} value={ch.id}>
-                      #{ch.name}
-                      {ch.category ? ` (${ch.category})` : ''}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  className="admin-input"
-                  placeholder="ID do canal do Discord"
-                  value={form.channelId}
-                  onChange={(e) => atualizarRaiz('channelId', e.target.value)}
-                />
-              )}
+              <span className="admin-campo-label">Canal de destino (pesquise pelo nome)</span>
+              <ChannelSearchSelect
+                channels={channels}
+                value={form.channelId}
+                onChange={(cid) => atualizarRaiz('channelId', cid)}
+                ariaLabel="Canal de destino do embed"
+                emptyLabel="Selecione um canal..."
+              />
             </div>
 
             {form.sendMode === 'webhook' && (
               <div className="embed-webhook-box">
+                <div className="admin-campo">
+                  <div className="embed-grupo-header">
+                    <span className="admin-campo-label">Puxar de um Webhook salvo (opcional)</span>
+                    <button
+                      type="button"
+                      className="btn-admin-link"
+                      onClick={() => setWhPainelAberto(true)}
+                    >
+                      Gerenciar webhooks salvos
+                    </button>
+                  </div>
+                  {listaWebhooks.length > 0 ? (
+                    <select
+                      className="admin-input"
+                      aria-label="Selecionar webhook salvo"
+                      value={webhookSelecionadoPresetId}
+                      onChange={(e) => aplicarWebhookSalvoNoEmbed(e.target.value)}
+                    >
+                      <option value="">Escolher webhook salvo para preencher abaixo...</option>
+                      {listaWebhooks.map((wh) => (
+                        <option key={wh.id} value={wh.id}>
+                          {wh.name}
+                          {wh.webhookUrl ? ' (URL customizada)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className="admin-campo-desc">
+                      Nenhum webhook salvo ainda. Você pode criar presets em &ldquo;Gerenciar
+                      webhooks salvos&rdquo; ou preencher diretamente abaixo.
+                    </span>
+                  )}
+                  <span className="admin-campo-desc">
+                    Alterar qualquer campo abaixo personaliza apenas este embed — o webhook salvo
+                    continua intacto.
+                  </span>
+                </div>
+
                 <div className="embed-campos-2col">
                   <div className="admin-campo">
                     <span className="admin-campo-label">Nome do Webhook</span>
@@ -592,6 +864,7 @@ export default function EmbedBuilder({
                 value={form.content}
                 onChange={(e) => atualizarRaiz('content', e.target.value)}
               />
+              <DiscordFormattingHints showEveryoneHint compact />
             </div>
           </div>
 
@@ -687,10 +960,11 @@ export default function EmbedBuilder({
                 className="admin-input admin-textarea"
                 rows={6}
                 maxLength={4096}
-                placeholder="Escreva a mensagem principal do embed (aceita Markdown e menções <#ID>)..."
+                placeholder="Escreva a mensagem principal do embed..."
                 value={emb.description}
                 onChange={(e) => atualizarEmbed('description', e.target.value)}
               />
+              <DiscordFormattingHints />
             </div>
           </div>
 
@@ -773,6 +1047,7 @@ export default function EmbedBuilder({
                     />
                   </div>
                 ))}
+                <DiscordFormattingHints compact />
               </div>
             )}
           </div>
@@ -893,7 +1168,7 @@ export default function EmbedBuilder({
 
               {form.content.trim() && (
                 <div className="discord-preview-content">
-                  {renderTextoDiscordSimples(form.content, channels)}
+                  {renderDiscordPreviewText(form.content, channels)}
                 </div>
               )}
 
@@ -931,7 +1206,7 @@ export default function EmbedBuilder({
 
                       {emb.description.trim() && (
                         <div className="discord-embed-desc">
-                          {renderTextoDiscordSimples(emb.description, channels)}
+                          {renderDiscordPreviewText(emb.description, channels)}
                         </div>
                       )}
 
@@ -946,7 +1221,7 @@ export default function EmbedBuilder({
                                 {f.name.trim() || '\u200b'}
                               </div>
                               <div className="discord-embed-field-value">
-                                {renderTextoDiscordSimples(f.value.trim() || '\u200b', channels)}
+                                {renderDiscordPreviewText(f.value.trim() || '\u200b', channels)}
                               </div>
                             </div>
                           ))}
@@ -1001,10 +1276,7 @@ export default function EmbedBuilder({
               Como este embed já foi enviado anteriormente no Discord, ao confirmar esta edição o
               bot vai <strong>apagar a mensagem antiga</strong> e{' '}
               <strong>enviar uma nova mensagem</strong> com o conteúdo atualizado
-              {form.channelId
-                ? ` no canal selecionado`
-                : ''}
-              .
+              {form.channelId ? ' no canal selecionado' : ''}.
             </p>
             <div className="admin-modal-acoes">
               <button

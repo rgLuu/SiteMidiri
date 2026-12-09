@@ -2,6 +2,15 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.11] - 2026-12-09
+- Busca digitável de canais de texto no painel `/admin` (`ChannelSearchSelect`) com suporte ampliado para até **500 canais** do servidor (busca por nome, categoria ou ID).
+- Novo gerenciador de **Webhooks Salvos** no painel `/admin` (sincronizado com o **MidiriBOT**): crie, edite e exclua webhooks reutilizáveis e carregue seus dados direto no **Gerador de Embeds** sem alterar o webhook salvo.
+- Pré-visualização ao vivo estilo Discord ao lado do editor de **Mensagem de Boas-vindas**, junto do botão **Enviar teste no Discord** para testar o embed direto no canal configurado.
+- Dicas acessíveis de formatação e menções do Discord exibidas logo abaixo de todas as áreas de edição de texto no painel `/admin`.
+- Ordenação alfabética dos módulos de ativar/desativar do bot no painel administrativo.
+- Animação breve de abertura na página inicial (`/`): fundo desfocado com a logo do livro, transição para a logo com o nome e entrada suave no site (com clique/`Esc` para pular).
+- Ajustes visuais no site: removidas as caixas roxa/verde da aba **Servidor** (mantendo apenas texto colorido) e simplificado o rodapé (removido o crédito e deixados apenas os ícones brancos das redes sociais).
+
 ## [v0.10] - 2026-12-09
 - Ajuste de UX nos blocos de **Canais e Parâmetros** em `/admin`: o seletor de canal e os campos só abrem/focam ao clicar diretamente na caixa de seleção/input, e não mais no card inteiro.
 - Novo **Gerador de Embeds** completo no painel `/admin` com pré-visualização ao vivo estilo Discord, suporte a envio pelo **MidiriBOT** ou via **Webhook** (automático no canal ou URL personalizada) e lista de embeds salvos para edição rápida.

@@ -34,36 +34,12 @@ export const DEFAULT_WELCOME_DESCRIPTION = [
 
 export const BOT_SETTING_SCHEMA = [
   {
-    key: 'modules.points',
-    kind: 'bool',
-    category: 'modules',
-    label: 'Sistema de Pontos e Call',
-    description: 'Contagem de pontos por mensagens, horas em call e comandos /top, /rank e /topcall.',
-    defaultValue: true,
-  },
-  {
     key: 'modules.welcome',
     kind: 'bool',
     category: 'modules',
     label: 'Boas-vindas Automáticas',
     description: 'Envia o embed oficial de boas-vindas quando novos membros entram no Discord.',
     defaultValue: false,
-  },
-  {
-    key: 'modules.quiz',
-    kind: 'bool',
-    category: 'modules',
-    label: 'Quiz',
-    description: 'Partidas de quiz e comandos /quiziniciar, /quizdica, /quizpular e /topquiz.',
-    defaultValue: true,
-  },
-  {
-    key: 'modules.music',
-    kind: 'bool',
-    category: 'modules',
-    label: 'Música',
-    description: 'Reprodução de música em call, filas e playlists (/tocar, /fila, /playlists).',
-    defaultValue: true,
   },
   {
     key: 'modules.fun',
@@ -87,6 +63,30 @@ export const BOT_SETTING_SCHEMA = [
     category: 'modules',
     label: 'Moderação',
     description: 'Comandos administrativos de punição (/ban, /mute, /kick, /unmute, /unban).',
+    defaultValue: true,
+  },
+  {
+    key: 'modules.music',
+    kind: 'bool',
+    category: 'modules',
+    label: 'Música',
+    description: 'Reprodução de música em call, filas e playlists (/tocar, /fila, /playlists).',
+    defaultValue: true,
+  },
+  {
+    key: 'modules.quiz',
+    kind: 'bool',
+    category: 'modules',
+    label: 'Quiz',
+    description: 'Partidas de quiz e comandos /quiziniciar, /quizdica, /quizpular e /topquiz.',
+    defaultValue: true,
+  },
+  {
+    key: 'modules.points',
+    kind: 'bool',
+    category: 'modules',
+    label: 'Sistema de Pontos e Call',
+    description: 'Contagem de pontos por mensagens, horas em call e comandos /top, /rank e /topcall.',
     defaultValue: true,
   },
   {
@@ -319,7 +319,7 @@ function sendJson(res, statusCode, payload) {
 function sanitizeChannels(rawChannels) {
   if (!Array.isArray(rawChannels)) return [];
   const out = [];
-  for (const ch of rawChannels.slice(0, 150)) {
+  for (const ch of rawChannels.slice(0, 500)) {
     if (!ch || typeof ch !== 'object') continue;
     const id = String(ch.id || '').trim();
     const name = String(ch.name || '').trim().slice(0, 64);
@@ -483,6 +483,55 @@ export function sanitizeEmbedRecord(raw, existingRecord = null) {
   };
 }
 
+export function sanitizeWebhookRecord(raw, existingRecord = null) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw Object.assign(new Error('Dados do webhook inválidos.'), { statusCode: 400 });
+  }
+  const nowIso = new Date().toISOString();
+  const rawId = typeof raw.id === 'string' ? raw.id.trim() : '';
+  const id = EMBED_ID_RE.test(rawId)
+    ? rawId
+    : `wh_${crypto.randomBytes(5).toString('hex')}`;
+
+  const name = cleanText(raw.name, 80);
+  if (!name) {
+    throw Object.assign(new Error('Informe um nome para o webhook.'), { statusCode: 400 });
+  }
+  const avatarUrl = cleanHttpUrl(raw.avatarUrl);
+  const rawChannel = raw.channelId === null || raw.channelId === undefined ? '' : String(raw.channelId).trim();
+  const channelId = SNOWFLAKE_RE.test(rawChannel) ? rawChannel : null;
+  const rawWebhookUrlText = cleanText(raw.webhookUrl, 300);
+  if (rawWebhookUrlText && !DISCORD_WEBHOOK_URL_RE.test(rawWebhookUrlText)) {
+    throw Object.assign(
+      new Error('URL de Webhook inválida. Use uma URL oficial https://discord.com/api/webhooks/...'),
+      { statusCode: 400 }
+    );
+  }
+  const webhookUrl = cleanWebhookUrl(rawWebhookUrlText);
+
+  const createdAt =
+    existingRecord?.createdAt ||
+    (typeof raw.createdAt === 'string' && parseTimestampMs(raw.createdAt) !== null
+      ? raw.createdAt
+      : nowIso);
+  const updatedAt =
+    typeof raw.updatedAt === 'string' && parseTimestampMs(raw.updatedAt) !== null
+      ? raw.updatedAt
+      : nowIso;
+  const updatedBy = cleanText(raw.updatedBy, 80) || 'site';
+
+  return {
+    id,
+    name,
+    avatarUrl,
+    channelId,
+    webhookUrl,
+    createdAt,
+    updatedAt,
+    updatedBy,
+  };
+}
+
 function sanitizePunishments(raw) {
   const empty = {
     updatedAt: null,
@@ -613,6 +662,8 @@ class BotConfigService {
     this.punishments = sanitizePunishments(null);
     this.embedsMap = new Map();
     this.deletedEmbeds = {};
+    this.webhooksMap = new Map();
+    this.deletedWebhooks = {};
     this.pendingEmbedJobs = new Map();
     this.lastSeenAt = null;
     this.botSseClients = new Set();
@@ -669,6 +720,9 @@ class BotConfigService {
       if (raw?.embeds && typeof raw.embeds === 'object') {
         this.mergeEmbedsState(raw.embeds);
       }
+      if (raw?.webhooks && typeof raw.webhooks === 'object') {
+        this.mergeWebhooksState(raw.webhooks);
+      }
       if (typeof raw?.lastSeenAt === 'string' && parseTimestampMs(raw.lastSeenAt) !== null) {
         this.lastSeenAt = raw.lastSeenAt;
       }
@@ -687,6 +741,7 @@ class BotConfigService {
           channels: this.channels,
           punishments: this.punishments,
           embeds: this.exportEmbedsSyncState(),
+          webhooks: this.exportWebhooksSyncState(),
           lastSeenAt: this.lastSeenAt,
         }),
         'utf-8'
@@ -862,7 +917,122 @@ class BotConfigService {
     });
   }
 
-  dispatchEmbedActionToBot(actionPayload) {
+  listWebhooks() {
+    return Array.from(this.webhooksMap.values()).sort((a, b) =>
+      String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR')
+    );
+  }
+
+  exportWebhooksSyncState() {
+    return {
+      items: this.listWebhooks(),
+      deleted: { ...this.deletedWebhooks },
+    };
+  }
+
+  mergeWebhooksState(remoteState) {
+    if (!remoteState || typeof remoteState !== 'object') return false;
+    let touched = false;
+
+    if (remoteState.deleted && typeof remoteState.deleted === 'object') {
+      for (const [widRaw, delTs] of Object.entries(remoteState.deleted)) {
+        const wid = String(widRaw).trim();
+        const delMs = parseTimestampMs(delTs);
+        if (!EMBED_ID_RE.test(wid) || delMs === null) continue;
+        const localItem = this.webhooksMap.get(wid);
+        const localItemMs = localItem ? parseTimestampMs(localItem.updatedAt) : null;
+        const localDelMs = parseTimestampMs(this.deletedWebhooks[wid]);
+        if (localItem && (localItemMs === null || delMs >= localItemMs)) {
+          this.webhooksMap.delete(wid);
+          this.deletedWebhooks[wid] = new Date(delMs).toISOString();
+          touched = true;
+        } else if (!localItem && (localDelMs === null || delMs > localDelMs)) {
+          this.deletedWebhooks[wid] = new Date(delMs).toISOString();
+          touched = true;
+        }
+      }
+    }
+
+    if (Array.isArray(remoteState.items)) {
+      for (const rawItem of remoteState.items) {
+        if (!rawItem || typeof rawItem !== 'object') continue;
+        let norm;
+        try {
+          norm = sanitizeWebhookRecord(rawItem, this.webhooksMap.get(rawItem.id) || null);
+        } catch {
+          continue;
+        }
+        const remMs = parseTimestampMs(norm.updatedAt);
+        if (remMs === null) continue;
+        const localDelMs = parseTimestampMs(this.deletedWebhooks[norm.id]);
+        if (localDelMs !== null && localDelMs >= remMs) continue;
+
+        const localItem = this.webhooksMap.get(norm.id);
+        const localMs = localItem ? parseTimestampMs(localItem.updatedAt) : null;
+        if (!localItem || localMs === null || remMs > localMs) {
+          this.webhooksMap.set(norm.id, norm);
+          delete this.deletedWebhooks[norm.id];
+          touched = true;
+        }
+      }
+    }
+
+    return touched;
+  }
+
+  upsertWebhookFromAdmin(rawWebhook, adminEmail) {
+    const existing = rawWebhook?.id ? this.webhooksMap.get(String(rawWebhook.id).trim()) || null : null;
+    const nowIso = new Date().toISOString();
+    const record = sanitizeWebhookRecord(
+      {
+        ...rawWebhook,
+        updatedAt: nowIso,
+        updatedBy: `site:${adminEmail}`,
+      },
+      existing
+    );
+    this.webhooksMap.set(record.id, record);
+    delete this.deletedWebhooks[record.id];
+    this.saveToTempCache();
+
+    this.broadcastToBotSse({
+      type: 'webhooks_update',
+      webhooks: this.exportWebhooksSyncState(),
+      serverTime: nowIso,
+    });
+    this.broadcastToAdminSse({
+      type: 'webhooks_update',
+      webhooks: this.listWebhooks(),
+      botStatus: this.getBotStatus(),
+      serverTime: nowIso,
+    });
+    return record;
+  }
+
+  deleteWebhookLocally(webhookId) {
+    const wid = String(webhookId || '').trim();
+    if (!EMBED_ID_RE.test(wid)) {
+      throw Object.assign(new Error('ID de webhook inválido.'), { statusCode: 400 });
+    }
+    const nowIso = new Date().toISOString();
+    this.webhooksMap.delete(wid);
+    this.deletedWebhooks[wid] = nowIso;
+    this.saveToTempCache();
+
+    this.broadcastToBotSse({
+      type: 'webhooks_update',
+      webhooks: this.exportWebhooksSyncState(),
+      serverTime: nowIso,
+    });
+    this.broadcastToAdminSse({
+      type: 'webhooks_update',
+      webhooks: this.listWebhooks(),
+      botStatus: this.getBotStatus(),
+      serverTime: nowIso,
+    });
+  }
+
+  dispatchBotJob(eventType, actionPayload) {
     if (this.botSseClients.size === 0) {
       return Promise.reject(
         Object.assign(
@@ -892,11 +1062,15 @@ class BotConfigService {
 
       this.pendingEmbedJobs.set(jobId, { resolve, reject, timer });
       this.broadcastToBotSse({
-        type: 'embed_action',
+        type: eventType,
         jobId,
         ...actionPayload,
       });
     });
+  }
+
+  dispatchEmbedActionToBot(actionPayload) {
+    return this.dispatchBotJob('embed_action', actionPayload);
   }
 
   getAdminSnapshot() {
@@ -908,6 +1082,7 @@ class BotConfigService {
       channels: this.channels,
       punishments: this.punishments,
       embeds: this.listEmbeds(),
+      webhooks: this.listWebhooks(),
       serverTime: new Date().toISOString(),
     };
   }
@@ -1119,6 +1294,10 @@ class BotConfigService {
             this.mergeEmbedsState(body.embeds);
           }
 
+          if (body?.webhooks && typeof body.webhooks === 'object') {
+            this.mergeWebhooksState(body.webhooks);
+          }
+
           const { changedFromBot, changedFromServer } = this.mergeIncomingBotFields(body?.fields);
           this.saveToTempCache();
 
@@ -1130,6 +1309,7 @@ class BotConfigService {
             channels: this.channels,
             punishments: this.punishments,
             embeds: this.listEmbeds(),
+            webhooks: this.listWebhooks(),
             serverTime: nowIso,
           });
 
@@ -1137,6 +1317,7 @@ class BotConfigService {
             ok: true,
             fields: this.fields,
             embeds: this.exportEmbedsSyncState(),
+            webhooks: this.exportWebhooksSyncState(),
             changedFromBot,
             changedFromServer,
             serverTime: nowIso,
@@ -1218,6 +1399,7 @@ class BotConfigService {
           type: 'snapshot',
           fields: this.fields,
           embeds: this.exportEmbedsSyncState(),
+          webhooks: this.exportWebhooksSyncState(),
           serverTime: this.lastSeenAt,
         },
         () => {
@@ -1390,6 +1572,113 @@ class BotConfigService {
           sendJson(res, err?.statusCode || 400, {
             ok: false,
             error: err?.message || 'Erro ao remover embed.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/webhooks' && req.method === 'GET') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+      sendJson(res, 200, { ok: true, webhooks: this.listWebhooks() });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/webhooks' && req.method === 'POST') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      readJsonBody(req)
+        .then((body) => {
+          const record = this.upsertWebhookFromAdmin(body?.webhook || body, session.email);
+          sendJson(res, 200, {
+            ok: true,
+            webhook: record,
+            webhooks: this.listWebhooks(),
+          });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao salvar webhook.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/webhooks/delete' && req.method === 'POST') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      readJsonBody(req)
+        .then((body) => {
+          const id = String(body?.id || '').trim();
+          this.deleteWebhookLocally(id);
+          sendJson(res, 200, {
+            ok: true,
+            id,
+            webhooks: this.listWebhooks(),
+          });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao remover webhook.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/welcome/test' && req.method === 'POST') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      readJsonBody(req)
+        .then(async (body) => {
+          const rawChannel = body?.channelId ? String(body.channelId).trim() : '';
+          const fallbackChannel = this.fields['settings.welcomeChannelId']?.value || '';
+          const targetChannel = SNOWFLAKE_RE.test(rawChannel)
+            ? rawChannel
+            : SNOWFLAKE_RE.test(String(fallbackChannel))
+              ? String(fallbackChannel)
+              : null;
+
+          if (!targetChannel) {
+            throw Object.assign(
+              new Error('Selecione um canal de boas-vindas válido para enviar o teste.'),
+              { statusCode: 400 }
+            );
+          }
+
+          const description =
+            typeof body?.description === 'string' && body.description.trim()
+              ? body.description.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim().slice(0, 3500)
+              : this.fields['settings.welcomeMessage']?.value || DEFAULT_WELCOME_DESCRIPTION;
+
+          const botResult = await this.dispatchBotJob('welcome_test', {
+            channelId: targetChannel,
+            description,
+          });
+
+          if (!botResult?.ok) {
+            sendJson(res, 400, {
+              ok: false,
+              error: botResult?.error || 'O MidiriBOT não conseguiu enviar o teste de boas-vindas.',
+            });
+            return;
+          }
+
+          sendJson(res, 200, {
+            ok: true,
+            channelId: botResult.channelId || targetChannel,
+            channelName: botResult.channelName || null,
+            messageId: botResult.messageId || null,
+          });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao enviar mensagem de teste de boas-vindas.',
           });
         });
       return true;
