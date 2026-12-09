@@ -118,6 +118,7 @@ export default function EmbedBuilder({
   // Estado do gerenciador de Webhooks salvos
   const [whForm, setWhForm] = useState(() => criarWebhookVazio());
   const [whPainelAberto, setWhPainelAberto] = useState(false);
+  const [whAvatarErroUrl, setWhAvatarErroUrl] = useState('');
   const [salvandoWh, setSalvandoWh] = useState(false);
   const [removendoWhId, setRemovendoWhId] = useState('');
   const [whFeedback, setWhFeedback] = useState(null);
@@ -588,64 +589,133 @@ export default function EmbedBuilder({
             </div>
           )}
 
-          <form className="webhook-create-form" onSubmit={handleSalvarWebhook}>
-            <div className="embed-campos-2col">
-              <div className="admin-campo">
-                <span className="admin-campo-label">Nome do Webhook</span>
-                <input
-                  type="text"
-                  className="admin-input"
-                  placeholder="Ex.: Midiri Avisos, Narrador..."
-                  maxLength={80}
-                  value={whForm.name}
-                  onChange={(e) => setWhForm((prev) => ({ ...prev, name: e.target.value }))}
-                />
+          <div className="webhook-create-layout">
+            <form className="webhook-create-form" onSubmit={handleSalvarWebhook}>
+              <div className="embed-campos-2col">
+                <div className="admin-campo">
+                  <span className="admin-campo-label">Nome do Webhook</span>
+                  <input
+                    type="text"
+                    className="admin-input"
+                    placeholder="Ex.: Midiri Avisos, Narrador..."
+                    maxLength={80}
+                    value={whForm.name}
+                    onChange={(e) => setWhForm((prev) => ({ ...prev, name: e.target.value }))}
+                  />
+                </div>
+                <div className="admin-campo">
+                  <span className="admin-campo-label">URL do Avatar (opcional)</span>
+                  <input
+                    type="url"
+                    className="admin-input"
+                    placeholder="https://.../avatar.png"
+                    value={whForm.avatarUrl}
+                    onChange={(e) => setWhForm((prev) => ({ ...prev, avatarUrl: e.target.value }))}
+                  />
+                </div>
               </div>
-              <div className="admin-campo">
-                <span className="admin-campo-label">URL do Avatar (opcional)</span>
-                <input
-                  type="url"
-                  className="admin-input"
-                  placeholder="https://.../avatar.png"
-                  value={whForm.avatarUrl}
-                  onChange={(e) => setWhForm((prev) => ({ ...prev, avatarUrl: e.target.value }))}
-                />
-              </div>
-            </div>
 
-            <div className="embed-campos-2col">
-              <div className="admin-campo">
-                <span className="admin-campo-label">Canal padrão (opcional)</span>
-                <ChannelSearchSelect
-                  channels={channels}
-                  value={whForm.channelId}
-                  onChange={(cid) => setWhForm((prev) => ({ ...prev, channelId: cid }))}
-                  ariaLabel="Canal padrão do webhook"
-                  emptyLabel="Nenhum canal fixo"
-                />
+              <div className="embed-campos-2col">
+                <div className="admin-campo">
+                  <span className="admin-campo-label">Canal padrão (opcional)</span>
+                  <ChannelSearchSelect
+                    channels={channels}
+                    value={whForm.channelId}
+                    onChange={(cid) => setWhForm((prev) => ({ ...prev, channelId: cid }))}
+                    ariaLabel="Canal padrão do webhook"
+                    emptyLabel="Nenhum canal fixo"
+                  />
+                </div>
+                <div className="admin-campo">
+                  <span className="admin-campo-label">URL de Webhook do Discord (opcional)</span>
+                  <input
+                    type="url"
+                    className="admin-input"
+                    placeholder="https://discord.com/api/webhooks/..."
+                    value={whForm.webhookUrl}
+                    onChange={(e) => setWhForm((prev) => ({ ...prev, webhookUrl: e.target.value }))}
+                  />
+                </div>
               </div>
-              <div className="admin-campo">
-                <span className="admin-campo-label">URL de Webhook do Discord (opcional)</span>
-                <input
-                  type="url"
-                  className="admin-input"
-                  placeholder="https://discord.com/api/webhooks/..."
-                  value={whForm.webhookUrl}
-                  onChange={(e) => setWhForm((prev) => ({ ...prev, webhookUrl: e.target.value }))}
-                />
-              </div>
-            </div>
 
-            <div className="admin-form-acoes">
-              <button type="submit" className="btn-admin-salvar" disabled={salvandoWh}>
-                {salvandoWh
-                  ? 'Salvando...'
-                  : whForm.id
-                    ? 'Atualizar webhook salvo'
-                    : 'Criar e salvar webhook'}
-              </button>
-            </div>
-          </form>
+              <div className="admin-form-acoes">
+                <button type="submit" className="btn-admin-salvar" disabled={salvandoWh}>
+                  {salvandoWh
+                    ? 'Salvando...'
+                    : whForm.id
+                      ? 'Atualizar webhook salvo'
+                      : 'Criar e salvar webhook'}
+                </button>
+              </div>
+            </form>
+
+            {/* Pré-visualização ao vivo do Webhook no Discord */}
+            {(() => {
+              const canalPreviewWh = whForm.channelId
+                ? channels.find((c) => c.id === whForm.channelId) || null
+                : null;
+              const avatarUrlLimpa = whForm.avatarUrl.trim();
+              const mostrarAvatarCustom =
+                Boolean(avatarUrlLimpa) && whAvatarErroUrl !== avatarUrlLimpa;
+              const nomePreview = whForm.name.trim() || 'Nome do Webhook';
+              const destinoTexto = canalPreviewWh
+                ? `#${canalPreviewWh.name}`
+                : whForm.channelId
+                  ? `Canal ID ${whForm.channelId}`
+                  : whForm.webhookUrl.trim()
+                    ? 'URL de Webhook customizada'
+                    : 'Canal definido no embed';
+
+              return (
+                <div
+                  className="webhook-preview-box"
+                  aria-label="Pré-visualização do webhook no Discord"
+                >
+                  <div className="embed-preview-cabecalho">
+                    <h4>Pré-visualização do Webhook</h4>
+                    <span className="pill-meta">{destinoTexto}</span>
+                  </div>
+
+                  <div className="discord-preview-canvas">
+                    <div className="discord-preview-msg-topo">
+                      {mostrarAvatarCustom ? (
+                        <img
+                          src={avatarUrlLimpa}
+                          alt={nomePreview}
+                          className="discord-preview-avatar"
+                          onError={() => setWhAvatarErroUrl(avatarUrlLimpa)}
+                        />
+                      ) : (
+                        <img
+                          src="/midiri-logo.png"
+                          alt=""
+                          className="discord-preview-avatar"
+                        />
+                      )}
+                      <div className="discord-preview-autor-linha">
+                        <strong>{nomePreview}</strong>
+                        <span className="discord-app-tag">APP</span>
+                        <span className="discord-preview-hora">Hoje às agora</span>
+                      </div>
+                    </div>
+
+                    <div className="discord-preview-content">
+                      É assim que <strong>{nomePreview}</strong> vai aparecer ao enviar mensagens ou
+                      embeds no Discord!
+                    </div>
+
+                    <div className="discord-embed-card" style={{ borderLeftColor: '#9333ea' }}>
+                      <div className="discord-embed-title">Exemplo de comunicado</div>
+                      <div className="discord-embed-desc">
+                        Você poderá carregar este perfil com 1 clique no Gerador de Embeds e ainda
+                        personalizar detalhes pontuais sem alterar o webhook salvo.
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
         </div>
       )}
 

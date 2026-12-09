@@ -2,6 +2,12 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.12] - 2026-12-09
+- Nova pré-visualização ao vivo estilo Discord na aba de criar/editar **Webhooks Salvos** no Gerador de Embeds.
+- Ajuste no seletor pesquisável de canais (`ChannelSearchSelect`): IDs ocultos na lista de opções, exibidos apenas quando um canal está selecionado, com quebra de linha automática para textos longos.
+- Reorganização do painel `/admin` com barra de botões centralizados no topo para alternar entre cada módulo (**Módulos do Bot**, **Canais e Parâmetros**, **Embeds e Webhooks**, **Perguntas do Quiz** e **Jogadores Punidos**).
+- Novo módulo **Perguntas do Quiz** no painel administrativo (`QuizManager`) para consultar, filtrar, adicionar, editar e excluir perguntas do `quiz_questions.json` diretamente no **MidiriBOT**.
+
 ## [v0.11] - 2026-12-09
 - Busca digitável de canais de texto no painel `/admin` (`ChannelSearchSelect`) com suporte ampliado para até **500 canais** do servidor (busca por nome, categoria ou ID).
 - Novo gerenciador de **Webhooks Salvos** no painel `/admin` (sincronizado com o **MidiriBOT**): crie, edite e exclua webhooks reutilizáveis e carregue seus dados direto no **Gerador de Embeds** sem alterar o webhook salvo.

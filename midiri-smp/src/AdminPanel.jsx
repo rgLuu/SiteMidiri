@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import ChannelSearchSelect from './ChannelSearchSelect.jsx';
 import DiscordFormattingHints, { renderDiscordPreviewText } from './DiscordFormattingHints.jsx';
 import EmbedBuilder from './EmbedBuilder.jsx';
+import QuizManager from './QuizManager.jsx';
 
 const ALLOWED_ADMIN_EMAIL = 'lusilva.lia@gmail.com';
 const WELCOME_PREVIEW_IMAGE_URL = 'https://i.imgur.com/nGzBCtQ.png';
@@ -195,6 +196,8 @@ export default function AdminPanel({
   const [channels, setChannels] = useState([]);
   const [embeds, setEmbeds] = useState([]);
   const [webhooks, setWebhooks] = useState([]);
+  const [quizQuestions, setQuizQuestions] = useState([]);
+  const [abaAdminAtiva, setAbaAdminAtiva] = useState('modulos'); // 'modulos' | 'parametros' | 'embeds' | 'quiz' | 'punicoes'
   const [enviandoTesteBoasVindas, setEnviandoTesteBoasVindas] = useState(false);
   const [punishments, setPunishments] = useState({
     updatedAt: null,
@@ -255,6 +258,9 @@ export default function AdminPanel({
             if (Array.isArray(cfgData.webhooks)) {
               setWebhooks(cfgData.webhooks);
             }
+            if (Array.isArray(cfgData.quizQuestions)) {
+              setQuizQuestions(cfgData.quizQuestions);
+            }
             if (cfgData.punishments && typeof cfgData.punishments === 'object') {
               setPunishments(cfgData.punishments);
             }
@@ -293,6 +299,9 @@ export default function AdminPanel({
           }
           if (Array.isArray(payload.webhooks)) {
             setWebhooks(payload.webhooks);
+          }
+          if (Array.isArray(payload.quizQuestions)) {
+            setQuizQuestions(payload.quizQuestions);
           }
           if (payload.punishments && typeof payload.punishments === 'object') {
             setPunishments(payload.punishments);
@@ -755,7 +764,64 @@ export default function AdminPanel({
         </div>
       )}
 
+      {/* Navegação centralizada entre os módulos do painel */}
+      <nav
+        className="admin-nav-modulos"
+        role="tablist"
+        aria-label="Módulos do painel administrativo"
+      >
+        {[
+          {
+            id: 'modulos',
+            label: 'Módulos do Bot',
+            badge: `${modulosSchema.filter((m) => Boolean(fields?.[m.key]?.value ?? m.defaultValue)).length}/${modulosSchema.length}`,
+          },
+          {
+            id: 'parametros',
+            label: 'Canais e Parâmetros',
+            badge: temAlteracoesPendentes ? 'Não salvo' : null,
+            alerta: temAlteracoesPendentes,
+          },
+          {
+            id: 'embeds',
+            label: 'Embeds e Webhooks',
+            badge: embeds.length > 0 ? String(embeds.length) : null,
+          },
+          {
+            id: 'quiz',
+            label: 'Perguntas do Quiz',
+            badge: String(quizQuestions.length),
+          },
+          {
+            id: 'punicoes',
+            label: 'Jogadores Punidos',
+            badge: String(punicoesAtivas.length),
+            alerta: punicoesAtivas.length > 0,
+          },
+        ].map((aba) => {
+          const ativa = abaAdminAtiva === aba.id;
+          return (
+            <button
+              key={aba.id}
+              type="button"
+              role="tab"
+              aria-selected={ativa}
+              className={`admin-nav-modulo-btn ${ativa ? 'ativo' : ''}`}
+              onClick={() => setAbaAdminAtiva(aba.id)}
+            >
+              <span>{aba.label}</span>
+              {aba.badge !== null && aba.badge !== undefined && (
+                <span className={`admin-nav-badge ${aba.alerta ? 'alerta' : ''}`}>
+                  {aba.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
       {/* Seção 1: Módulos do Bot (Ligar / Desligar em tempo real) */}
+      {abaAdminAtiva === 'modulos' && (
       <section className="admin-painel-secao" aria-label="Módulos do MidiriBOT">
         <div className="admin-secao-topo">
           <div className="admin-secao-titulo-grupo">
@@ -815,8 +881,10 @@ export default function AdminPanel({
           })}
         </div>
       </section>
+      )}
 
       {/* Seção 2: Canais e Parâmetros Operacionais */}
+      {abaAdminAtiva === 'parametros' && (
       <form className="admin-painel-secao" onSubmit={handleSalvarAjustes}>
         <div className="admin-secao-topo">
           <div>
@@ -1036,8 +1104,10 @@ export default function AdminPanel({
           </div>
         </div>
       </form>
+      )}
 
-      {/* Seção 3: Gerador de Embeds */}
+      {/* Seção 3: Gerador de Embeds e Webhooks */}
+      {abaAdminAtiva === 'embeds' && (
       <EmbedBuilder
         embeds={embeds}
         webhooks={webhooks}
@@ -1046,8 +1116,19 @@ export default function AdminPanel({
         onEmbedsChange={setEmbeds}
         onWebhooksChange={setWebhooks}
       />
+      )}
 
-      {/* Seção 4: Jogadores Punidos e Punições Ativas */}
+      {/* Seção 4: Perguntas do Quiz */}
+      {abaAdminAtiva === 'quiz' && (
+      <QuizManager
+        questions={quizQuestions}
+        botConnected={Boolean(statusBotAtual?.sseConnected)}
+        onQuestionsChange={setQuizQuestions}
+      />
+      )}
+
+      {/* Seção 5: Jogadores Punidos e Punições Ativas */}
+      {abaAdminAtiva === 'punicoes' && (
       <section className="admin-painel-secao" aria-label="Jogadores punidos e punições ativas">
         <div className="admin-secao-topo">
           <div className="admin-secao-titulo-grupo">
@@ -1301,6 +1382,7 @@ export default function AdminPanel({
           </div>
         )}
       </section>
+      )}
     </section>
   );
 }

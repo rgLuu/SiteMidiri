@@ -29,9 +29,11 @@ export default function ChannelSearchSelect({
     [channels]
   );
 
+  const valorLimpo = String(value || '').trim();
+
   const canalAtual = useMemo(
-    () => listaCanais.find((c) => c.id === String(value || '')) || null,
-    [listaCanais, value]
+    () => listaCanais.find((c) => c.id === valorLimpo) || null,
+    [listaCanais, valorLimpo]
   );
 
   useEffect(() => {
@@ -56,6 +58,12 @@ export default function ChannelSearchSelect({
     };
   }, [aberto]);
 
+  useEffect(() => {
+    if (aberto) {
+      inputRef.current?.focus();
+    }
+  }, [aberto]);
+
   const canaisFiltrados = useMemo(() => {
     const termo = normalizarBusca(busca).replace(/^#/, '');
     if (!termo) return listaCanais;
@@ -70,8 +78,8 @@ export default function ChannelSearchSelect({
 
   const textoExibidoFechado = canalAtual
     ? `#${canalAtual.name}${canalAtual.category ? ` (${canalAtual.category})` : ''}`
-    : value
-      ? `ID ${value}`
+    : valorLimpo
+      ? 'Canal selecionado por ID'
       : '';
 
   const selecionar = (novoId) => {
@@ -83,29 +91,37 @@ export default function ChannelSearchSelect({
   return (
     <div className="channel-search-select" ref={wrapperRef}>
       <div className={`channel-search-input-wrap ${aberto ? 'aberto' : ''}`}>
-        <input
-          ref={inputRef}
-          type="text"
-          role="combobox"
-          aria-expanded={aberto}
-          aria-label={ariaLabel}
-          className="admin-input channel-search-input"
-          placeholder={
-            aberto
-              ? placeholder
-              : textoExibidoFechado || (allowEmpty ? emptyLabel : placeholder)
-          }
-          value={aberto ? busca : textoExibidoFechado}
-          onFocus={() => {
-            setAberto(true);
-            setBusca('');
-          }}
-          onChange={(e) => {
-            if (!aberto) setAberto(true);
-            setBusca(e.target.value);
-          }}
-        />
-        {value && allowEmpty && (
+        {aberto ? (
+          <input
+            ref={inputRef}
+            type="text"
+            role="combobox"
+            aria-expanded="true"
+            aria-label={ariaLabel}
+            className="admin-input channel-search-input"
+            placeholder={placeholder}
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+          />
+        ) : (
+          <button
+            type="button"
+            role="combobox"
+            aria-expanded="false"
+            aria-label={ariaLabel}
+            className={`admin-input channel-search-trigger ${!textoExibidoFechado ? 'vazio' : ''}`}
+            onClick={() => {
+              setAberto(true);
+              setBusca('');
+            }}
+          >
+            <span className="channel-search-trigger-texto">
+              {textoExibidoFechado || (allowEmpty ? emptyLabel : placeholder)}
+            </span>
+          </button>
+        )}
+
+        {valorLimpo && allowEmpty && (
           <button
             type="button"
             className="channel-search-clear"
@@ -126,7 +142,6 @@ export default function ChannelSearchSelect({
             } else {
               setAberto(true);
               setBusca('');
-              inputRef.current?.focus();
             }
           }}
           aria-label={aberto ? 'Fechar lista de canais' : 'Abrir lista de canais'}
@@ -134,6 +149,13 @@ export default function ChannelSearchSelect({
           {aberto ? '▲' : '▼'}
         </button>
       </div>
+
+      {valorLimpo && (
+        <div className="channel-selected-id-line">
+          <span>ID do canal selecionado:</span>
+          <code>{valorLimpo}</code>
+        </div>
+      )}
 
       {aberto && (
         <div className="channel-search-dropdown" role="listbox">
@@ -150,8 +172,8 @@ export default function ChannelSearchSelect({
               <button
                 type="button"
                 role="option"
-                aria-selected={!value}
-                className={`channel-search-option ${!value ? 'selecionada' : ''}`}
+                aria-selected={!valorLimpo}
+                className={`channel-search-option ${!valorLimpo ? 'selecionada' : ''}`}
                 onClick={() => selecionar('')}
               >
                 <span className="channel-opt-nome">{emptyLabel}</span>
@@ -162,11 +184,12 @@ export default function ChannelSearchSelect({
               <button
                 type="button"
                 role="option"
-                aria-selected={value === idManualDigitado}
+                aria-selected={valorLimpo === idManualDigitado}
                 className="channel-search-option"
                 onClick={() => selecionar(idManualDigitado)}
               >
-                <span className="channel-opt-nome">Usar ID digitado: {idManualDigitado}</span>
+                <span className="channel-opt-nome">Usar ID informado</span>
+                <span className="channel-opt-info">{idManualDigitado}</span>
               </button>
             )}
 
@@ -176,7 +199,7 @@ export default function ChannelSearchSelect({
               </div>
             ) : (
               canaisFiltrados.map((ch) => {
-                const selecionada = String(value || '') === ch.id;
+                const selecionada = valorLimpo === ch.id;
                 return (
                   <button
                     key={ch.id}
@@ -187,10 +210,7 @@ export default function ChannelSearchSelect({
                     onClick={() => selecionar(ch.id)}
                   >
                     <span className="channel-opt-nome">#{ch.name}</span>
-                    <span className="channel-opt-info">
-                      {ch.category ? `${ch.category} • ` : ''}
-                      {ch.id}
-                    </span>
+                    {ch.category && <span className="channel-opt-info">{ch.category}</span>}
                   </button>
                 );
               })

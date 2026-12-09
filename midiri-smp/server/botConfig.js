@@ -6,7 +6,7 @@ import { adminAuthService } from './adminAuth.js';
 import { isBotSyncConfigured, loadEnvConfig } from './envConfig.js';
 
 const CACHE_FILE = path.join(os.tmpdir(), 'midiri-smp-bot-config.json');
-const MAX_BODY_BYTES = 1024 * 1024;
+const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const BOT_ONLINE_WINDOW_MS = 180 * 1000; // 3 minutos sem heartbeat -> considera offline se sem SSE
 const SSE_HEARTBEAT_MS = 25 * 1000;
 const EMBED_JOB_TIMEOUT_MS = 20 * 1000;
@@ -649,6 +649,95 @@ function sanitizePunishments(raw) {
   };
 }
 
+function normalizeQuizDifficulty(raw) {
+  const norm = String(raw || 'media')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+  if (norm === 'facil' || norm === 'easy') return 'facil';
+  if (norm === 'dificil' || norm === 'hard') return 'dificil';
+  return 'media';
+}
+
+function sanitizeQuizQuestionInput(raw) {
+  if (!raw || typeof raw !== 'object') {
+    throw Object.assign(new Error('Dados da pergunta inválidos.'), { statusCode: 400 });
+  }
+  const id = typeof raw.id === 'string'
+    ? raw.id.trim().replace(/[^A-Za-z0-9_.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48)
+    : '';
+  const question = typeof raw.question === 'string' ? raw.question.trim().slice(0, 600) : '';
+  if (!question) {
+    throw Object.assign(new Error('O enunciado da pergunta é obrigatório.'), { statusCode: 400 });
+  }
+
+  let rawAnswers = raw.answers;
+  if (typeof rawAnswers === 'string') {
+    rawAnswers = rawAnswers.split(/\r?\n/);
+  }
+  if (!Array.isArray(rawAnswers)) {
+    throw Object.assign(new Error('Informe pelo menos uma resposta aceita.'), { statusCode: 400 });
+  }
+  const answers = [];
+  const seen = new Set();
+  for (const ans of rawAnswers.slice(0, 30)) {
+    const cleaned = String(ans || '').trim().slice(0, 160);
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    answers.push(cleaned);
+  }
+  if (answers.length === 0) {
+    throw Object.assign(new Error('Informe pelo menos uma resposta aceita não vazia.'), {
+      statusCode: 400,
+    });
+  }
+
+  let book = null;
+  if (raw.book !== null && raw.book !== undefined && String(raw.book).trim() !== '') {
+    const n = Number(String(raw.book).trim());
+    if (!Number.isInteger(n) || n < 1 || n > 99) {
+      throw Object.assign(new Error('O campo Livro deve ser um número inteiro entre 1 e 99.'), {
+        statusCode: 400,
+      });
+    }
+    book = n;
+  }
+
+  return {
+    id: id || undefined,
+    question,
+    answers,
+    difficulty: normalizeQuizDifficulty(raw.difficulty),
+    category: typeof raw.category === 'string' ? raw.category.trim().slice(0, 80) : '',
+    chapter: typeof raw.chapter === 'string' ? raw.chapter.trim().slice(0, 120) : '',
+    book,
+    caseSensitive: Boolean(raw.caseSensitive),
+    answerType: typeof raw.answerType === 'string' ? raw.answerType.trim().slice(0, 60) : '',
+  };
+}
+
+function sanitizeQuizQuestions(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const out = [];
+  const seenIds = new Set();
+  for (const item of rawList.slice(0, 2000)) {
+    if (!item || typeof item !== 'object') continue;
+    try {
+      const clean = sanitizeQuizQuestionInput(item);
+      const qId = clean.id || `q_${out.length + 1}`;
+      if (seenIds.has(qId)) continue;
+      seenIds.add(qId);
+      out.push({ ...clean, id: qId });
+    } catch {
+      // Ignora pergunta malformada
+    }
+  }
+  return out;
+}
+
 class BotConfigService {
   constructor() {
     this.fields = this.createDefaultFields();
@@ -664,6 +753,7 @@ class BotConfigService {
     this.deletedEmbeds = {};
     this.webhooksMap = new Map();
     this.deletedWebhooks = {};
+    this.quizQuestions = [];
     this.pendingEmbedJobs = new Map();
     this.lastSeenAt = null;
     this.botSseClients = new Set();
@@ -723,6 +813,9 @@ class BotConfigService {
       if (raw?.webhooks && typeof raw.webhooks === 'object') {
         this.mergeWebhooksState(raw.webhooks);
       }
+      if (Array.isArray(raw?.quizQuestions)) {
+        this.quizQuestions = sanitizeQuizQuestions(raw.quizQuestions);
+      }
       if (typeof raw?.lastSeenAt === 'string' && parseTimestampMs(raw.lastSeenAt) !== null) {
         this.lastSeenAt = raw.lastSeenAt;
       }
@@ -742,6 +835,7 @@ class BotConfigService {
           punishments: this.punishments,
           embeds: this.exportEmbedsSyncState(),
           webhooks: this.exportWebhooksSyncState(),
+          quizQuestions: this.quizQuestions,
           lastSeenAt: this.lastSeenAt,
         }),
         'utf-8'
@@ -1083,6 +1177,7 @@ class BotConfigService {
       punishments: this.punishments,
       embeds: this.listEmbeds(),
       webhooks: this.listWebhooks(),
+      quizQuestions: this.quizQuestions,
       serverTime: new Date().toISOString(),
     };
   }
@@ -1298,6 +1393,10 @@ class BotConfigService {
             this.mergeWebhooksState(body.webhooks);
           }
 
+          if (Array.isArray(body?.quizQuestions)) {
+            this.quizQuestions = sanitizeQuizQuestions(body.quizQuestions);
+          }
+
           const { changedFromBot, changedFromServer } = this.mergeIncomingBotFields(body?.fields);
           this.saveToTempCache();
 
@@ -1310,6 +1409,7 @@ class BotConfigService {
             punishments: this.punishments,
             embeds: this.listEmbeds(),
             webhooks: this.listWebhooks(),
+            quizQuestions: this.quizQuestions,
             serverTime: nowIso,
           });
 
@@ -1359,11 +1459,15 @@ class BotConfigService {
               this.deletedEmbeds[eid] = nowIso;
             }
           }
+          if (Array.isArray(body?.quizQuestions)) {
+            this.quizQuestions = sanitizeQuizQuestions(body.quizQuestions);
+          }
           this.saveToTempCache();
 
           this.broadcastToAdminSse({
-            type: 'embeds_update',
+            type: Array.isArray(body?.quizQuestions) ? 'quiz_update' : 'embeds_update',
             embeds: this.listEmbeds(),
+            quizQuestions: this.quizQuestions,
             botStatus: this.getBotStatus(),
             serverTime: nowIso,
           });
@@ -1679,6 +1783,104 @@ class BotConfigService {
           sendJson(res, err?.statusCode || 400, {
             ok: false,
             error: err?.message || 'Erro ao enviar mensagem de teste de boas-vindas.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/quiz/questions' && req.method === 'GET') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+      sendJson(res, 200, { ok: true, quizQuestions: this.quizQuestions });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/quiz/questions' && req.method === 'POST') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      readJsonBody(req)
+        .then(async (body) => {
+          const rawQ = body?.question && typeof body.question === 'object' ? body.question : body;
+          const sanitized = sanitizeQuizQuestionInput(rawQ);
+          const originalId =
+            typeof body?.originalId === 'string' && body.originalId.trim()
+              ? body.originalId.trim().slice(0, 48)
+              : null;
+
+          const botResult = await this.dispatchBotJob('quiz_action', {
+            action: 'upsert',
+            originalId,
+            question: sanitized,
+          });
+
+          if (!botResult?.ok) {
+            sendJson(res, 400, {
+              ok: false,
+              error: botResult?.error || 'O MidiriBOT não conseguiu salvar a pergunta do quiz.',
+            });
+            return;
+          }
+
+          if (Array.isArray(botResult.quizQuestions)) {
+            this.quizQuestions = sanitizeQuizQuestions(botResult.quizQuestions);
+            this.saveToTempCache();
+          }
+
+          sendJson(res, 200, {
+            ok: true,
+            question: botResult.question || sanitized,
+            quizQuestions: this.quizQuestions,
+          });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao salvar pergunta do quiz.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/quiz/questions/delete' && req.method === 'POST') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      readJsonBody(req)
+        .then(async (body) => {
+          const questionId = String(body?.id || body?.questionId || '').trim().slice(0, 48);
+          if (!questionId) {
+            throw Object.assign(new Error('ID da pergunta é obrigatório.'), { statusCode: 400 });
+          }
+
+          const botResult = await this.dispatchBotJob('quiz_action', {
+            action: 'delete',
+            questionId,
+          });
+
+          if (!botResult?.ok) {
+            sendJson(res, 400, {
+              ok: false,
+              error: botResult?.error || 'O MidiriBOT não conseguiu remover a pergunta do quiz.',
+            });
+            return;
+          }
+
+          if (Array.isArray(botResult.quizQuestions)) {
+            this.quizQuestions = sanitizeQuizQuestions(botResult.quizQuestions);
+            this.saveToTempCache();
+          }
+
+          sendJson(res, 200, {
+            ok: true,
+            deletedId: botResult.deletedId || questionId,
+            quizQuestions: this.quizQuestions,
+          });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao remover pergunta do quiz.',
           });
         });
       return true;
