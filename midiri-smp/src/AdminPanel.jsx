@@ -13,9 +13,9 @@ const ERROS_OAUTH = {
       'Esta conta Google não possui autorização para acessar o painel administrativo do Midiri SMP.',
   },
   not_configured: {
-    titulo: 'Google OAuth não configurado',
+    titulo: 'Login indisponível',
     descricao:
-      'Configure GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET e ADMIN_ALLOWED_EMAILS nas variáveis de ambiente (.env ou Render) para habilitar o login.',
+      'Não foi possível iniciar o login administrativo no momento. Tente novamente mais tarde.',
   },
   cancelled: {
     titulo: 'Login cancelado',
@@ -633,7 +633,7 @@ export default function AdminPanel({
   const statusBotAtual = botStatus || overview?.bot;
 
   const badgeBot = !statusBotAtual?.secretConfigured
-    ? { classe: 'srv-offline', texto: 'BOT_SYNC_SECRET pendente' }
+    ? { classe: 'srv-offline', texto: 'Sincronização pendente' }
     : statusBotAtual.sseConnected
       ? { classe: 'srv-online', texto: 'Conectado em tempo real' }
       : statusBotAtual.connected

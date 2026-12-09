@@ -2,6 +2,9 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.12.2] - 2026-12-09
+- Mensagens de erro e status na tela administrativa ajustadas para não expor detalhes internos ou nomes de variáveis de ambiente.
+
 ## [v0.12.1] - 2026-12-09
 - Lista de administradores autorizados movida exclusivamente para a variável de ambiente `ADMIN_ALLOWED_EMAILS` (`.env` / Render), removendo e-mails fixos do código-fonte e bloqueando acessos por padrão caso a variável não esteja configurada (*fail-closed*).
 - Sessão administrativa passa a registrar o e-mail verificado individual de cada administrador autorizado, mantendo auditoria precisa nas alterações do bot.
