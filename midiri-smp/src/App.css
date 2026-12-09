@@ -1848,6 +1848,548 @@ body {
 }
 
 /* =========================================
+   GERADOR DE EMBEDS (ESTÚDIO + PREVIEW DISCORD + MODAIS)
+========================================= */
+.embed-salvos-bloco {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.embed-salvos-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.embed-salvos-topo h3 {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--roxo-brilho);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.embed-salvos-lista {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.embed-salvo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--borda);
+  background: var(--bg-chat-box);
+  color: var(--texto-principal);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s, transform 0.16s;
+}
+
+.embed-salvo-chip:hover {
+  border-color: var(--borda-roxa);
+  transform: translateY(-1px);
+}
+
+.embed-salvo-chip.selecionado {
+  border-color: var(--roxo-claro);
+  background: var(--roxo-suave);
+}
+
+.embed-salvo-cor {
+  width: 10px;
+  height: 28px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.embed-salvo-texto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.embed-salvo-texto strong {
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.embed-salvo-texto span {
+  font-size: 0.74rem;
+  color: var(--texto-secundario);
+}
+
+.embed-studio-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(300px, 0.95fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.embed-editor-coluna {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.embed-editor-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 13px;
+  background: var(--bg-chat-box);
+  border: 1px solid var(--borda);
+}
+
+.embed-editor-grupo h4 {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--roxo-brilho);
+}
+
+.embed-grupo-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.embed-campos-2col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.embed-modo-switch {
+  margin-top: 4px;
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg-superficie-alt);
+  border: 1px solid var(--borda-forte);
+  width: fit-content;
+}
+
+.embed-webhook-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 11px;
+  background: var(--roxo-suave);
+  border: 1px solid var(--borda-roxa);
+}
+
+.embed-textarea-pequeno {
+  resize: vertical;
+  min-height: 58px;
+  line-height: 1.45;
+}
+
+.embed-cor-controles {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.embed-color-picker {
+  width: 42px;
+  height: 36px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 9px;
+  background: transparent;
+  cursor: pointer;
+  padding: 2px;
+}
+
+.embed-hex-input {
+  margin-top: 0;
+  width: 110px;
+  font-family: 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace;
+}
+
+.embed-cores-rapidas {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.embed-cor-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.embed-cor-dot:hover {
+  transform: scale(1.14);
+}
+
+.embed-fields-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.embed-field-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 11px;
+  background: var(--bg-superficie-alt);
+  border: 1px solid var(--borda);
+}
+
+.embed-field-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.embed-field-acoes {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.embed-inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.82rem;
+  color: var(--texto-secundario);
+  cursor: pointer;
+}
+
+.embed-inline-check input {
+  accent-color: var(--roxo-claro);
+  width: 15px;
+  height: 15px;
+}
+
+.btn-field-mini {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--borda-forte);
+  background: var(--bg-pill);
+  color: var(--texto-principal);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-field-mini:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.btn-field-mini.danger:hover {
+  border-color: rgba(239, 68, 68, 0.55);
+  color: #f87171;
+}
+
+.embed-rodape-extras {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--borda);
+}
+
+.embed-preview-coluna {
+  min-width: 0;
+}
+
+.embed-preview-sticky {
+  position: sticky;
+  top: 86px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.embed-preview-cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.embed-preview-cabecalho h4 {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--texto-secundario);
+}
+
+.discord-preview-canvas {
+  background: #313338;
+  color: #dbdee1;
+  border-radius: 13px;
+  padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.88rem;
+}
+
+.discord-preview-msg-topo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.discord-preview-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #1e1f22;
+  flex-shrink: 0;
+}
+
+.discord-preview-autor-linha {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.discord-preview-autor-linha strong {
+  color: #ffffff;
+  font-size: 0.92rem;
+}
+
+.discord-app-tag {
+  background: #5865f2;
+  color: #ffffff;
+  font-size: 0.62rem;
+  font-weight: 800;
+  padding: 2px 5px;
+  border-radius: 4px;
+  letter-spacing: 0.03em;
+}
+
+.discord-preview-hora {
+  font-size: 0.72rem;
+  color: #949ba4;
+}
+
+.discord-preview-content {
+  padding-left: 46px;
+  line-height: 1.42;
+  word-break: break-word;
+}
+
+.discord-embed-card {
+  margin-left: 46px;
+  background: #2b2d31;
+  border-left: 4px solid #9333ea;
+  border-radius: 6px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.discord-embed-body-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.discord-embed-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.discord-embed-author {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #f2f3f5;
+}
+
+.discord-embed-author-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.discord-embed-title {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #ffffff;
+  word-break: break-word;
+}
+
+.discord-embed-title a {
+  color: #00a8fc;
+  text-decoration: none;
+}
+
+.discord-embed-desc {
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: #dbdee1;
+  word-break: break-word;
+}
+
+.discord-embed-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.discord-embed-field {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.discord-embed-field.inline {
+  grid-column: span 1;
+}
+
+.discord-embed-field-name {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #f2f3f5;
+  word-break: break-word;
+}
+
+.discord-embed-field-value {
+  font-size: 0.8rem;
+  color: #dbdee1;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.discord-embed-thumb {
+  width: 68px;
+  height: 68px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.discord-embed-image {
+  width: 100%;
+  max-height: 240px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.discord-embed-footer {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.72rem;
+  color: #949ba4;
+  margin-top: 2px;
+}
+
+.discord-embed-footer-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.discord-preview-vazio {
+  margin-left: 46px;
+  padding: 18px 14px;
+  border-radius: 8px;
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  color: #949ba4;
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+/* Modais de Confirmação */
+.admin-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(0, 0, 0, 0.68);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.admin-modal-card {
+  width: 100%;
+  max-width: 460px;
+  padding: 24px;
+  border-radius: 16px;
+  background: var(--bg-drawer);
+  border: 1px solid var(--borda-roxa);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.admin-modal-card h3 {
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.admin-modal-card p {
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--texto-secundario);
+}
+
+.admin-modal-card p strong {
+  color: var(--texto-principal);
+}
+
+.admin-modal-acoes {
+  width: 100%;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* =========================================
    FOOTER COM REDES SOCIAIS
 ========================================= */
 .site-footer {
@@ -1925,8 +2467,21 @@ body {
 
   .admin-modulos-grid,
   .admin-campos-grid,
-  .admin-punicoes-lista {
+  .admin-punicoes-lista,
+  .embed-studio-grid,
+  .embed-campos-2col {
     grid-template-columns: 1fr;
+  }
+
+  .embed-preview-sticky {
+    position: static;
+  }
+
+  .discord-preview-content,
+  .discord-embed-card,
+  .discord-preview-vazio {
+    margin-left: 0;
+    padding-left: 0;
   }
 
   .admin-busca-punicoes {

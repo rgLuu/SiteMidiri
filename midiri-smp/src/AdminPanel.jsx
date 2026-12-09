@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import EmbedBuilder from './EmbedBuilder.jsx';
 
 const ALLOWED_ADMIN_EMAIL = 'lusilva.lia@gmail.com';
 
@@ -189,6 +190,7 @@ export default function AdminPanel({
   const [fields, setFields] = useState({});
   const [botStatus, setBotStatus] = useState(null);
   const [channels, setChannels] = useState([]);
+  const [embeds, setEmbeds] = useState([]);
   const [punishments, setPunishments] = useState({
     updatedAt: null,
     active: [],
@@ -242,6 +244,9 @@ export default function AdminPanel({
             setFields(nextFields);
             setBotStatus(cfgData.botStatus || null);
             setChannels(Array.isArray(cfgData.channels) ? cfgData.channels : []);
+            if (Array.isArray(cfgData.embeds)) {
+              setEmbeds(cfgData.embeds);
+            }
             if (cfgData.punishments && typeof cfgData.punishments === 'object') {
               setPunishments(cfgData.punishments);
             }
@@ -274,6 +279,9 @@ export default function AdminPanel({
           }
           if (Array.isArray(payload.channels)) {
             setChannels(payload.channels);
+          }
+          if (Array.isArray(payload.embeds)) {
+            setEmbeds(payload.embeds);
           }
           if (payload.punishments && typeof payload.punishments === 'object') {
             setPunishments(payload.punishments);
@@ -790,7 +798,7 @@ export default function AdminPanel({
                 const canalPresente = channels.some((c) => c.id === valor);
 
                 return (
-                  <label key={item.key} className="admin-campo">
+                  <div key={item.key} className="admin-campo">
                     <span className="admin-campo-label">{item.label}</span>
                     <span className="admin-campo-desc">{item.description}</span>
 
@@ -808,6 +816,7 @@ export default function AdminPanel({
                     {channels.length > 0 ? (
                       <select
                         className="admin-input"
+                        aria-label={item.label}
                         value={valor}
                         onChange={(e) =>
                           setDraft((prev) => ({ ...prev, [item.key]: e.target.value }))
@@ -829,6 +838,7 @@ export default function AdminPanel({
                         type="text"
                         inputMode="numeric"
                         className="admin-input"
+                        aria-label={item.label}
                         placeholder="ID numérico do canal (ex: 1177273407579103262)"
                         value={valor}
                         onChange={(e) =>
@@ -836,7 +846,7 @@ export default function AdminPanel({
                         }
                       />
                     )}
-                  </label>
+                  </div>
                 );
               })}
             </div>
@@ -859,11 +869,12 @@ export default function AdminPanel({
                   Restaurar texto padrão
                 </button>
               </div>
-              <label className="admin-campo admin-campo-full">
+              <div className="admin-campo admin-campo-full">
                 <span className="admin-campo-label">{welcomeTextItem.label}</span>
                 <span className="admin-campo-desc">{welcomeTextItem.description}</span>
                 <textarea
                   className="admin-input admin-textarea"
+                  aria-label={welcomeTextItem.label}
                   rows={10}
                   maxLength={welcomeTextItem.maxLength || 3500}
                   value={draft[welcomeTextItem.key] ?? welcomeTextItem.defaultValue ?? ''}
@@ -884,7 +895,7 @@ export default function AdminPanel({
                     {welcomeTextItem.maxLength || 3500}
                   </strong>
                 </div>
-              </label>
+              </div>
             </div>
           )}
 
@@ -896,12 +907,13 @@ export default function AdminPanel({
                 const isNumerico = item.kind === 'int' || item.kind === 'float';
 
                 return (
-                  <label key={item.key} className="admin-campo">
+                  <div key={item.key} className="admin-campo">
                     <span className="admin-campo-label">{item.label}</span>
                     <span className="admin-campo-desc">{item.description}</span>
                     <input
                       type={isNumerico ? 'number' : 'text'}
                       className="admin-input"
+                      aria-label={item.label}
                       min={item.min}
                       max={item.max}
                       step={item.kind === 'float' ? '0.5' : '1'}
@@ -911,7 +923,7 @@ export default function AdminPanel({
                         setDraft((prev) => ({ ...prev, [item.key]: e.target.value }))
                       }
                     />
-                  </label>
+                  </div>
                 );
               })}
             </div>
@@ -919,7 +931,15 @@ export default function AdminPanel({
         </div>
       </form>
 
-      {/* Seção 3: Jogadores Punidos e Punições Ativas */}
+      {/* Seção 3: Gerador de Embeds */}
+      <EmbedBuilder
+        embeds={embeds}
+        channels={channels}
+        botConnected={Boolean(statusBotAtual?.sseConnected)}
+        onEmbedsChange={setEmbeds}
+      />
+
+      {/* Seção 4: Jogadores Punidos e Punições Ativas */}
       <section className="admin-painel-secao" aria-label="Jogadores punidos e punições ativas">
         <div className="admin-secao-topo">
           <div className="admin-secao-titulo-grupo">

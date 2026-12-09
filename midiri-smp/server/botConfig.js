@@ -9,7 +9,13 @@ const CACHE_FILE = path.join(os.tmpdir(), 'midiri-smp-bot-config.json');
 const MAX_BODY_BYTES = 1024 * 1024;
 const BOT_ONLINE_WINDOW_MS = 180 * 1000; // 3 minutos sem heartbeat -> considera offline se sem SSE
 const SSE_HEARTBEAT_MS = 25 * 1000;
+const EMBED_JOB_TIMEOUT_MS = 20 * 1000;
 const SNOWFLAKE_RE = /^\d{15,22}$/;
+const EMBED_ID_RE = /^[a-zA-Z0-9_-]{4,64}$/;
+const HEX_COLOR_RE = /^#?[0-9a-fA-F]{6}$/;
+const HTTP_URL_RE = /^https?:\/\/\S+$/i;
+const DISCORD_WEBHOOK_URL_RE =
+  /^https:\/\/(?:(?:ptb|canary)\.)?(?:discord|discordapp)\.com\/api\/webhooks\/\d{15,22}\/[A-Za-z0-9_.-]+\/?$/i;
 
 export const DEFAULT_WELCOME_DESCRIPTION = [
   '﹕﹒๑ ﹕Estamos felizes que queira fazer parte do Universo de Midiri!﹕๑﹒ ﹕',
@@ -334,6 +340,149 @@ function sanitizeAvatarUrl(raw) {
   return null;
 }
 
+function cleanText(raw, maxLen, preserveNewlines = false) {
+  if (raw === null || raw === undefined) return '';
+  let text = String(raw);
+  if (preserveNewlines) {
+    text = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+  } else {
+    text = text.trim();
+  }
+  return text.slice(0, maxLen);
+}
+
+function cleanHttpUrl(raw, maxLen = 500) {
+  const text = cleanText(raw, maxLen);
+  return text && HTTP_URL_RE.test(text) ? text : '';
+}
+
+function cleanWebhookUrl(raw) {
+  const text = cleanText(raw, 300);
+  return text && DISCORD_WEBHOOK_URL_RE.test(text) ? text.replace(/\/+$/, '') : '';
+}
+
+function cleanHexColor(raw, fallback = '#9333ea') {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (HEX_COLOR_RE.test(trimmed)) {
+      const hex = trimmed.startsWith('#') ? trimmed.slice(1) : trimmed;
+      return `#${hex.toLowerCase()}`;
+    }
+  }
+  return fallback;
+}
+
+export function sanitizeEmbedRecord(raw, existingRecord = null) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw Object.assign(new Error('Dados do embed inválidos.'), { statusCode: 400 });
+  }
+
+  const nowIso = new Date().toISOString();
+  const rawId = typeof raw.id === 'string' ? raw.id.trim() : '';
+  const id = EMBED_ID_RE.test(rawId)
+    ? rawId
+    : `emb_${crypto.randomBytes(5).toString('hex')}`;
+
+  const name = cleanText(raw.name, 80) || 'Embed sem título';
+  const rawChannel = raw.channelId === null || raw.channelId === undefined ? '' : String(raw.channelId).trim();
+  const channelId = SNOWFLAKE_RE.test(rawChannel) ? rawChannel : null;
+  const sendMode = String(raw.sendMode || '').trim().toLowerCase() === 'webhook' ? 'webhook' : 'bot';
+  const webhookName = cleanText(raw.webhookName, 80) || 'Midiri SMP';
+  const webhookAvatarUrl = cleanHttpUrl(raw.webhookAvatarUrl);
+  const rawWebhookUrlText = cleanText(raw.webhookUrl, 300);
+  if (rawWebhookUrlText && !DISCORD_WEBHOOK_URL_RE.test(rawWebhookUrlText)) {
+    throw Object.assign(
+      new Error('URL de Webhook inválida. Use uma URL oficial https://discord.com/api/webhooks/...'),
+      { statusCode: 400 }
+    );
+  }
+  const webhookUrl = cleanWebhookUrl(rawWebhookUrlText);
+  const content = cleanText(raw.content, 2000, true);
+
+  const rawEmbed = raw.embed && typeof raw.embed === 'object' ? raw.embed : {};
+  const fields = [];
+  if (Array.isArray(rawEmbed.fields)) {
+    for (const item of rawEmbed.fields.slice(0, 25)) {
+      if (!item || typeof item !== 'object') continue;
+      const fName = cleanText(item.name, 256);
+      const fValue = cleanText(item.value, 1024, true);
+      if (!fName && !fValue) continue;
+      fields.push({
+        name: fName || '\u200b',
+        value: fValue || '\u200b',
+        inline: Boolean(item.inline),
+      });
+    }
+  }
+
+  const embed = {
+    title: cleanText(rawEmbed.title, 256),
+    url: cleanHttpUrl(rawEmbed.url),
+    description: cleanText(rawEmbed.description, 4096, true),
+    color: cleanHexColor(rawEmbed.color, '#9333ea'),
+    authorName: cleanText(rawEmbed.authorName, 256),
+    authorIconUrl: cleanHttpUrl(rawEmbed.authorIconUrl),
+    authorUrl: cleanHttpUrl(rawEmbed.authorUrl),
+    thumbnailUrl: cleanHttpUrl(rawEmbed.thumbnailUrl),
+    imageUrl: cleanHttpUrl(rawEmbed.imageUrl),
+    footerText: cleanText(rawEmbed.footerText, 2048),
+    footerIconUrl: cleanHttpUrl(rawEmbed.footerIconUrl),
+    timestamp: Boolean(rawEmbed.timestamp),
+    fields,
+  };
+
+  let lastDelivery = null;
+  const srcDelivery =
+    raw.lastDelivery && typeof raw.lastDelivery === 'object'
+      ? raw.lastDelivery
+      : existingRecord?.lastDelivery || null;
+  if (srcDelivery && typeof srcDelivery === 'object') {
+    const msgId = String(srcDelivery.messageId || '').trim();
+    const delCh = String(srcDelivery.channelId || '').trim();
+    const whId = String(srcDelivery.webhookId || '').trim();
+    if (SNOWFLAKE_RE.test(msgId)) {
+      lastDelivery = {
+        channelId: SNOWFLAKE_RE.test(delCh) ? delCh : null,
+        messageId: msgId,
+        sendMode: srcDelivery.sendMode === 'webhook' ? 'webhook' : 'bot',
+        webhookId: SNOWFLAKE_RE.test(whId) ? whId : null,
+        webhookUrlUsed: Boolean(srcDelivery.webhookUrlUsed),
+        sentAt:
+          typeof srcDelivery.sentAt === 'string' && parseTimestampMs(srcDelivery.sentAt) !== null
+            ? srcDelivery.sentAt
+            : nowIso,
+      };
+    }
+  }
+
+  const createdAt =
+    existingRecord?.createdAt ||
+    (typeof raw.createdAt === 'string' && parseTimestampMs(raw.createdAt) !== null
+      ? raw.createdAt
+      : nowIso);
+  const updatedAt =
+    typeof raw.updatedAt === 'string' && parseTimestampMs(raw.updatedAt) !== null
+      ? raw.updatedAt
+      : nowIso;
+  const updatedBy = cleanText(raw.updatedBy, 80) || 'site';
+
+  return {
+    id,
+    name,
+    channelId,
+    sendMode,
+    webhookName,
+    webhookAvatarUrl,
+    webhookUrl,
+    content,
+    embed,
+    lastDelivery,
+    createdAt,
+    updatedAt,
+    updatedBy,
+  };
+}
+
 function sanitizePunishments(raw) {
   const empty = {
     updatedAt: null,
@@ -462,6 +611,9 @@ class BotConfigService {
     };
     this.channels = [];
     this.punishments = sanitizePunishments(null);
+    this.embedsMap = new Map();
+    this.deletedEmbeds = {};
+    this.pendingEmbedJobs = new Map();
     this.lastSeenAt = null;
     this.botSseClients = new Set();
     this.adminSseClients = new Set();
@@ -514,6 +666,9 @@ class BotConfigService {
       if (raw?.punishments && typeof raw.punishments === 'object') {
         this.punishments = sanitizePunishments(raw.punishments);
       }
+      if (raw?.embeds && typeof raw.embeds === 'object') {
+        this.mergeEmbedsState(raw.embeds);
+      }
       if (typeof raw?.lastSeenAt === 'string' && parseTimestampMs(raw.lastSeenAt) !== null) {
         this.lastSeenAt = raw.lastSeenAt;
       }
@@ -531,6 +686,7 @@ class BotConfigService {
           botMeta: this.botMeta,
           channels: this.channels,
           punishments: this.punishments,
+          embeds: this.exportEmbedsSyncState(),
           lastSeenAt: this.lastSeenAt,
         }),
         'utf-8'
@@ -590,6 +746,159 @@ class BotConfigService {
     };
   }
 
+  listEmbeds() {
+    return Array.from(this.embedsMap.values()).sort((a, b) =>
+      String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))
+    );
+  }
+
+  exportEmbedsSyncState() {
+    return {
+      items: this.listEmbeds(),
+      deleted: { ...this.deletedEmbeds },
+    };
+  }
+
+  mergeEmbedsState(remoteState) {
+    if (!remoteState || typeof remoteState !== 'object') return false;
+    let touched = false;
+
+    if (remoteState.deleted && typeof remoteState.deleted === 'object') {
+      for (const [eidRaw, delTs] of Object.entries(remoteState.deleted)) {
+        const eid = String(eidRaw).trim();
+        const delMs = parseTimestampMs(delTs);
+        if (!EMBED_ID_RE.test(eid) || delMs === null) continue;
+        const localItem = this.embedsMap.get(eid);
+        const localItemMs = localItem ? parseTimestampMs(localItem.updatedAt) : null;
+        const localDelMs = parseTimestampMs(this.deletedEmbeds[eid]);
+        if (localItem && (localItemMs === null || delMs >= localItemMs)) {
+          this.embedsMap.delete(eid);
+          this.deletedEmbeds[eid] = new Date(delMs).toISOString();
+          touched = true;
+        } else if (!localItem && (localDelMs === null || delMs > localDelMs)) {
+          this.deletedEmbeds[eid] = new Date(delMs).toISOString();
+          touched = true;
+        }
+      }
+    }
+
+    if (Array.isArray(remoteState.items)) {
+      for (const rawItem of remoteState.items) {
+        if (!rawItem || typeof rawItem !== 'object') continue;
+        let norm;
+        try {
+          norm = sanitizeEmbedRecord(rawItem, this.embedsMap.get(rawItem.id) || null);
+        } catch {
+          continue;
+        }
+        const remMs = parseTimestampMs(norm.updatedAt);
+        if (remMs === null) continue;
+        const localDelMs = parseTimestampMs(this.deletedEmbeds[norm.id]);
+        if (localDelMs !== null && localDelMs >= remMs) continue;
+
+        const localItem = this.embedsMap.get(norm.id);
+        const localMs = localItem ? parseTimestampMs(localItem.updatedAt) : null;
+        if (!localItem || localMs === null || remMs > localMs) {
+          this.embedsMap.set(norm.id, norm);
+          delete this.deletedEmbeds[norm.id];
+          touched = true;
+        }
+      }
+    }
+
+    return touched;
+  }
+
+  upsertEmbedFromAdmin(rawEmbed, adminEmail) {
+    const existing = rawEmbed?.id ? this.embedsMap.get(String(rawEmbed.id).trim()) || null : null;
+    const nowIso = new Date().toISOString();
+    const record = sanitizeEmbedRecord(
+      {
+        ...rawEmbed,
+        updatedAt: nowIso,
+        updatedBy: `site:${adminEmail}`,
+      },
+      existing
+    );
+    this.embedsMap.set(record.id, record);
+    delete this.deletedEmbeds[record.id];
+    this.saveToTempCache();
+
+    const syncPayload = {
+      type: 'embeds_update',
+      embeds: this.exportEmbedsSyncState(),
+      serverTime: nowIso,
+    };
+    this.broadcastToBotSse(syncPayload);
+    this.broadcastToAdminSse({
+      type: 'embeds_update',
+      embeds: this.listEmbeds(),
+      botStatus: this.getBotStatus(),
+      serverTime: nowIso,
+    });
+    return record;
+  }
+
+  deleteEmbedLocally(embedId) {
+    const eid = String(embedId || '').trim();
+    if (!EMBED_ID_RE.test(eid)) {
+      throw Object.assign(new Error('ID de embed inválido.'), { statusCode: 400 });
+    }
+    const nowIso = new Date().toISOString();
+    this.embedsMap.delete(eid);
+    this.deletedEmbeds[eid] = nowIso;
+    this.saveToTempCache();
+
+    this.broadcastToBotSse({
+      type: 'embeds_update',
+      embeds: this.exportEmbedsSyncState(),
+      serverTime: nowIso,
+    });
+    this.broadcastToAdminSse({
+      type: 'embeds_update',
+      embeds: this.listEmbeds(),
+      botStatus: this.getBotStatus(),
+      serverTime: nowIso,
+    });
+  }
+
+  dispatchEmbedActionToBot(actionPayload) {
+    if (this.botSseClients.size === 0) {
+      return Promise.reject(
+        Object.assign(
+          new Error(
+            'O MidiriBOT não está conectado em tempo real agora. Aguarde o status "Conectado em tempo real" e tente novamente.'
+          ),
+          { statusCode: 503 }
+        )
+      );
+    }
+
+    const jobId = `job_${crypto.randomBytes(8).toString('hex')}`;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pendingEmbedJobs.delete(jobId);
+        reject(
+          Object.assign(
+            new Error('Tempo limite esgotado aguardando confirmação do MidiriBOT.'),
+            { statusCode: 504 }
+          )
+        );
+      }, EMBED_JOB_TIMEOUT_MS);
+
+      if (typeof timer.unref === 'function') {
+        timer.unref();
+      }
+
+      this.pendingEmbedJobs.set(jobId, { resolve, reject, timer });
+      this.broadcastToBotSse({
+        type: 'embed_action',
+        jobId,
+        ...actionPayload,
+      });
+    });
+  }
+
   getAdminSnapshot() {
     return {
       ok: true,
@@ -598,6 +907,7 @@ class BotConfigService {
       botStatus: this.getBotStatus(),
       channels: this.channels,
       punishments: this.punishments,
+      embeds: this.listEmbeds(),
       serverTime: new Date().toISOString(),
     };
   }
@@ -805,6 +1115,10 @@ class BotConfigService {
             this.punishments = sanitizePunishments(body.punishments);
           }
 
+          if (body?.embeds && typeof body.embeds === 'object') {
+            this.mergeEmbedsState(body.embeds);
+          }
+
           const { changedFromBot, changedFromServer } = this.mergeIncomingBotFields(body?.fields);
           this.saveToTempCache();
 
@@ -815,12 +1129,14 @@ class BotConfigService {
             botStatus: this.getBotStatus(),
             channels: this.channels,
             punishments: this.punishments,
+            embeds: this.listEmbeds(),
             serverTime: nowIso,
           });
 
           sendJson(res, 200, {
             ok: true,
             fields: this.fields,
+            embeds: this.exportEmbedsSyncState(),
             changedFromBot,
             changedFromServer,
             serverTime: nowIso,
@@ -830,6 +1146,61 @@ class BotConfigService {
           sendJson(res, err?.statusCode || 400, {
             ok: false,
             error: err?.message || 'Erro ao processar sincronização do bot.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/bot/embeds/result' && req.method === 'POST') {
+      if (!this.verifyBotSecret(req, res)) return true;
+
+      readJsonBody(req)
+        .then((body) => {
+          const nowIso = new Date().toISOString();
+          this.lastSeenAt = nowIso;
+
+          if (body?.embeds && typeof body.embeds === 'object') {
+            this.mergeEmbedsState(body.embeds);
+          }
+          if (body?.ok && body?.embed && typeof body.embed === 'object') {
+            try {
+              const saved = sanitizeEmbedRecord(body.embed, this.embedsMap.get(body.embed.id) || null);
+              this.embedsMap.set(saved.id, saved);
+              delete this.deletedEmbeds[saved.id];
+            } catch {
+              // Ignora embed malformado
+            }
+          }
+          if (body?.ok && body?.action === 'delete' && body?.embedId) {
+            const eid = String(body.embedId).trim();
+            if (EMBED_ID_RE.test(eid)) {
+              this.embedsMap.delete(eid);
+              this.deletedEmbeds[eid] = nowIso;
+            }
+          }
+          this.saveToTempCache();
+
+          this.broadcastToAdminSse({
+            type: 'embeds_update',
+            embeds: this.listEmbeds(),
+            botStatus: this.getBotStatus(),
+            serverTime: nowIso,
+          });
+
+          const jobId = typeof body?.jobId === 'string' ? body.jobId.trim() : '';
+          const pending = jobId ? this.pendingEmbedJobs.get(jobId) : null;
+          if (pending) {
+            clearTimeout(pending.timer);
+            this.pendingEmbedJobs.delete(jobId);
+            pending.resolve(body);
+          }
+
+          sendJson(res, 200, { ok: true });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao processar retorno de embed.',
           });
         });
       return true;
@@ -846,6 +1217,7 @@ class BotConfigService {
         {
           type: 'snapshot',
           fields: this.fields,
+          embeds: this.exportEmbedsSyncState(),
           serverTime: this.lastSeenAt,
         },
         () => {
@@ -904,6 +1276,120 @@ class BotConfigService {
           sendJson(res, err?.statusCode || 400, {
             ok: false,
             error: err?.message || 'Erro ao atualizar configurações do bot.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/embeds' && req.method === 'GET') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+      sendJson(res, 200, { ok: true, embeds: this.listEmbeds() });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/embeds' && req.method === 'POST') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      readJsonBody(req)
+        .then((body) => {
+          const record = this.upsertEmbedFromAdmin(body?.embed || body, session.email);
+          sendJson(res, 200, {
+            ok: true,
+            embed: record,
+            embeds: this.listEmbeds(),
+          });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao salvar embed.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/embeds/publish' && req.method === 'POST') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      readJsonBody(req)
+        .then(async (body) => {
+          const savedDraft = this.upsertEmbedFromAdmin(body?.embed || body, session.email);
+          const replacePrevious = body?.replacePrevious !== false;
+
+          const botResult = await this.dispatchEmbedActionToBot({
+            action: 'publish',
+            embed: savedDraft,
+            replacePrevious,
+            updatedBy: `site:${session.email}`,
+          });
+
+          if (!botResult?.ok) {
+            sendJson(res, 400, {
+              ok: false,
+              error: botResult?.error || 'O MidiriBOT não conseguiu enviar o embed no Discord.',
+              embed: savedDraft,
+              embeds: this.listEmbeds(),
+            });
+            return;
+          }
+
+          const finalRecord =
+            this.embedsMap.get(savedDraft.id) || botResult.embed || savedDraft;
+          sendJson(res, 200, {
+            ok: true,
+            embed: finalRecord,
+            deletedOld: Boolean(botResult.deletedOld),
+            embeds: this.listEmbeds(),
+          });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao enviar embed pelo bot.',
+            embeds: this.listEmbeds(),
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/embeds/delete' && req.method === 'POST') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      readJsonBody(req)
+        .then(async (body) => {
+          const embedId = String(body?.id || '').trim();
+          const deleteDiscordMessage = Boolean(body?.deleteDiscordMessage);
+          if (!EMBED_ID_RE.test(embedId)) {
+            throw Object.assign(new Error('ID de embed inválido.'), { statusCode: 400 });
+          }
+
+          const existing = this.embedsMap.get(embedId);
+          let deletedDiscordMessage = false;
+          if (deleteDiscordMessage && existing?.lastDelivery?.messageId && this.botSseClients.size > 0) {
+            const botResult = await this.dispatchEmbedActionToBot({
+              action: 'delete',
+              embedId,
+              deleteDiscordMessage: true,
+            });
+            deletedDiscordMessage = Boolean(botResult?.deletedDiscordMessage);
+          }
+
+          this.deleteEmbedLocally(embedId);
+          sendJson(res, 200, {
+            ok: true,
+            embedId,
+            deletedDiscordMessage,
+            embeds: this.listEmbeds(),
+          });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao remover embed.',
           });
         });
       return true;
