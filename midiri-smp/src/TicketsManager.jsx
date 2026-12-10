@@ -1023,7 +1023,7 @@ export default function TicketsManager({
                   value={panelForm.description}
                   onChange={(e) => atualizarCampoPainel('description', e.target.value)}
                 />
-                <DiscordFormattingHints />
+                <DiscordFormattingHints showEveryoneHint />
               </div>
 
               <div className="embed-campos-2col">
@@ -1265,6 +1265,7 @@ export default function TicketsManager({
                         value={opt.welcomeMessage}
                         onChange={(e) => atualizarOpcao(idx, 'welcomeMessage', e.target.value)}
                       />
+                      <DiscordFormattingHints compact />
                     </div>
                   </div>
                   );

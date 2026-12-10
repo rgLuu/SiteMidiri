@@ -2,6 +2,9 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.13.2] - 2026-12-10
+- Adicionadas dicas de formatação Markdown e menções do Discord abaixo dos campos de mensagem do painel e da mensagem inicial de cada opção de ticket em `/admin`.
+
 ## [v0.13.1] - 2026-12-10
 - Adicionado switch rápido no topo da aba **Tickets** e switch individual em cada opção para pausar/reativar temporariamente qualquer tipo de ticket (ex.: *Lore*) com atualização automática do painel no Discord e reflexo na pré-visualização.
 - Clareza nos rótulos do módulo **Textos do Bot** (`Ativo no bot (Personalizado)` e `Texto original de fábrica (usado ao clicar em Restaurar padrão)`).
