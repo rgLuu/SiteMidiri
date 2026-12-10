@@ -182,7 +182,6 @@ export default function AdminPanel({
   auth,
   erroOAuth,
   onVoltarSite,
-  onAbrirForms,
   onLogout,
   onIniciarLogin,
   onLimparErro,
@@ -706,13 +705,6 @@ export default function AdminPanel({
         </div>
 
         <div className="admin-topo-acoes">
-          <button
-            type="button"
-            className="btn-admin-forms-teste"
-            onClick={onAbrirForms}
-          >
-            Testar página forms
-          </button>
           <button type="button" className="btn-admin-secundario" onClick={onVoltarSite}>
             Voltar ao site
           </button>

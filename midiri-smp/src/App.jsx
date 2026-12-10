@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
 import AdminPanel from './AdminPanel.jsx';
-import FormsPage from './FormsPage.jsx';
 import './App.css';
 
 const DISCORD_INVITE_URL = 'https://discord.gg/midirismp';
@@ -189,24 +188,10 @@ function renderFormattedSegments(segmentos, textoFallback, temaClaro) {
 }
 
 function obterEstadoUrl() {
-  const rawPath = window.location.pathname || '/';
-  const normalizedPath = rawPath.replace(/\/+$/, '') || '/';
+  const path = window.location.pathname || '/';
   const params = new URLSearchParams(window.location.search || '');
-  const isAdminRoute = normalizedPath === '/admin' || normalizedPath.startsWith('/admin/');
-  const isFormsRoute =
-    normalizedPath === '/formularios' || normalizedPath.startsWith('/formularios/');
-
-  let formSlug = null;
-  if (normalizedPath === '/formularios/aventureire') {
-    formSlug = 'aventureire';
-  } else if (normalizedPath === '/formularios/criancas') {
-    formSlug = 'criancas';
-  }
-
   return {
-    isAdminRoute,
-    isFormsRoute,
-    formSlug,
+    isAdminRoute: path === '/admin' || path.startsWith('/admin/'),
     erroOAuth: params.get('error') || '',
   };
 }
@@ -220,12 +205,9 @@ function App() {
   const [uiOculta, setUiOculta] = useState(false);
   const [mostrarBotaoNovas, setMostrarBotaoNovas] = useState(false);
   const [rotaAdmin, setRotaAdmin] = useState(() => obterEstadoUrl().isAdminRoute);
-  const [rotaForms, setRotaForms] = useState(() => obterEstadoUrl().isFormsRoute);
-  const [formSlug, setFormSlug] = useState(() => obterEstadoUrl().formSlug);
   const [erroOAuth, setErroOAuth] = useState(() => obterEstadoUrl().erroOAuth);
   const [introFase, setIntroFase] = useState(() => {
-    const estadoInicial = obterEstadoUrl();
-    if (estadoInicial.isAdminRoute || estadoInicial.isFormsRoute) return 'done';
+    if (obterEstadoUrl().isAdminRoute) return 'done';
     if (
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -337,8 +319,6 @@ function App() {
     const onPopState = () => {
       const next = obterEstadoUrl();
       setRotaAdmin(next.isAdminRoute);
-      setRotaForms(next.isFormsRoute);
-      setFormSlug(next.formSlug);
       setErroOAuth(next.erroOAuth);
     };
 
@@ -526,10 +506,7 @@ function App() {
     }
     const next = obterEstadoUrl();
     setRotaAdmin(next.isAdminRoute);
-    setRotaForms(next.isFormsRoute);
-    setFormSlug(next.formSlug);
     setErroOAuth(next.erroOAuth);
-    window.scrollTo?.({ top: 0, behavior: 'smooth' });
   };
 
   const iniciarLoginGoogle = () => {
@@ -622,7 +599,7 @@ function App() {
   return (
     <div className={`app-wrapper ${temaClaro ? 'tema-claro' : ''} ${uiOculta ? 'ui-oculta' : ''}`}>
       {/* Abertura breve com o livro -> logo Midiri SMP -> revela o site */}
-      {!rotaAdmin && !rotaForms && introFase !== 'done' && (
+      {!rotaAdmin && introFase !== 'done' && (
         <div
           className={`intro-splash fase-${introFase}`}
           onClick={() => setIntroFase('done')}
@@ -687,7 +664,7 @@ function App() {
           </div>
 
           <div className="logo-container">
-            {rotaAdmin || rotaForms ? (
+            {rotaAdmin ? (
               <button
                 type="button"
                 className="logo-btn"
@@ -721,18 +698,9 @@ function App() {
             auth={authAdmin}
             erroOAuth={erroOAuth}
             onVoltarSite={() => navegarPara('/')}
-            onAbrirForms={() => navegarPara('/formularios')}
             onLogout={encerrarSessaoAdmin}
             onIniciarLogin={iniciarLoginGoogle}
             onLimparErro={limparErroOAuth}
-          />
-        ) : rotaForms ? (
-          <FormsPage
-            formSlug={formSlug}
-            isAdmin={Boolean(authAdmin.authenticated && authAdmin.isAdmin)}
-            onNavegar={navegarPara}
-            onVoltarSite={() => navegarPara('/')}
-            onVoltarAdmin={() => navegarPara('/admin')}
           />
         ) : (
         <>
@@ -941,19 +909,6 @@ function App() {
         </div>
 
         <nav className="drawer-lista-links">
-          <button
-            type="button"
-            className="drawer-link-card drawer-link-interno"
-            onClick={() => navegarPara('/formularios')}
-          >
-            <div className="drawer-link-texto">
-              <span className="drawer-link-titulo">Formulários</span>
-              <span className="drawer-link-desc">
-                Allowlist Midiri SMP — Cidade dos Vagalumes
-              </span>
-            </div>
-          </button>
-
           {LINKS_RELACIONADOS.map((item) => (
             <a
               key={item.url}
