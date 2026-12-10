@@ -1085,9 +1085,41 @@ body {
   word-break: break-all;
 }
 
+.btn-admin-forms-teste {
+  padding: 10px 16px;
+  border-radius: 11px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s, color 0.2s, transform 0.18s;
+}
+
+.btn-admin-forms-teste:hover {
+  border-color: rgba(125, 211, 252, 0.78);
+  background: rgba(56, 189, 248, 0.26);
+  color: #bae6fd;
+  transform: translateY(-1px);
+}
+
+.app-wrapper.tema-claro .btn-admin-forms-teste {
+  background: rgba(14, 165, 233, 0.14);
+  border-color: rgba(2, 132, 199, 0.42);
+  color: #0369a1;
+}
+
+.app-wrapper.tema-claro .btn-admin-forms-teste:hover {
+  background: rgba(14, 165, 233, 0.24);
+  color: #075985;
+}
+
 .admin-topo-acoes {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
@@ -3596,6 +3628,417 @@ body {
   color: var(--texto-mutado);
 }
 
+.drawer-link-interno {
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  border-color: rgba(56, 189, 248, 0.28);
+}
+
+.drawer-link-interno:hover {
+  border-color: rgba(125, 211, 252, 0.65);
+  background: rgba(56, 189, 248, 0.14);
+}
+
+/* =========================================
+   PÁGINA DE FORMULÁRIOS (ALLOWLIST - CIDADE DOS VAGALUMES)
+========================================= */
+.forms-snow-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 15;
+  overflow: hidden;
+}
+
+.forms-snowflake {
+  position: absolute;
+  top: -20px;
+  width: var(--snow-size, 5px);
+  height: var(--snow-size, 5px);
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.98) 0%,
+    rgba(186, 230, 253, 0.78) 58%,
+    rgba(186, 230, 253, 0) 100%
+  );
+  box-shadow: 0 0 8px rgba(186, 230, 253, 0.55);
+  will-change: transform, opacity;
+  animation: forms-snowfall var(--snow-duration, 11s) linear var(--snow-delay, 0s) infinite;
+}
+
+.app-wrapper.tema-claro .forms-snowflake {
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.98) 0%,
+    rgba(56, 189, 248, 0.7) 60%,
+    rgba(56, 189, 248, 0) 100%
+  );
+  box-shadow: 0 0 7px rgba(14, 165, 233, 0.36);
+}
+
+@keyframes forms-snowfall {
+  0% {
+    transform: translate3d(0, -24px, 0);
+    opacity: 0;
+  }
+  8% {
+    opacity: var(--snow-opacity, 0.75);
+  }
+  50% {
+    transform: translate3d(var(--snow-drift, 20px), 52vh, 0);
+    opacity: var(--snow-opacity, 0.75);
+  }
+  90% {
+    opacity: var(--snow-opacity, 0.75);
+  }
+  100% {
+    transform: translate3d(calc(var(--snow-drift, 20px) * -0.5), 108vh, 0);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .forms-snowflake {
+    display: none;
+  }
+}
+
+.forms-shell {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: var(--largura-max);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.forms-hero-card {
+  width: 100%;
+  max-width: 720px;
+  margin: clamp(18px, 6vh, 64px) auto;
+  padding: clamp(28px, 5vw, 48px) clamp(22px, 4vw, 42px);
+  border-radius: 22px;
+  background: var(--bg-superficie);
+  border: 1px solid rgba(125, 211, 252, 0.28);
+  box-shadow:
+    var(--sombra-card),
+    0 0 42px rgba(56, 189, 248, 0.12);
+  backdrop-filter: blur(14px);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.forms-badge-temporada {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(125, 211, 252, 0.35);
+  color: #bae6fd;
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.app-wrapper.tema-claro .forms-badge-temporada {
+  background: rgba(14, 165, 233, 0.12);
+  border-color: rgba(2, 132, 199, 0.32);
+  color: #0369a1;
+}
+
+.forms-titulo {
+  font-size: clamp(1.75rem, 3.4vw, 2.55rem);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--texto-principal);
+}
+
+.forms-subtitulo {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 0.8em;
+  font-weight: 700;
+  color: #7dd3fc;
+  text-shadow: 0 0 18px rgba(56, 189, 248, 0.32);
+}
+
+.app-wrapper.tema-claro .forms-subtitulo {
+  color: #0284c7;
+  text-shadow: none;
+}
+
+.forms-descricao {
+  max-width: 520px;
+  color: var(--texto-secundario);
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+
+.forms-botoes-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 6px;
+}
+
+.btn-form-azul-claro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  border: 1px solid rgba(186, 230, 253, 0.72);
+  background: linear-gradient(135deg, #bae6fd 0%, #7dd3fc 48%, #38bdf8 100%);
+  color: #082f49;
+  font-family: inherit;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(56, 189, 248, 0.28);
+  transition: transform 0.18s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.btn-form-azul-claro:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 32px rgba(56, 189, 248, 0.42);
+  filter: brightness(1.04);
+}
+
+.btn-form-azul-claro:active {
+  transform: translateY(-1px);
+}
+
+.btn-form-azul-titulo {
+  font-size: 1.02rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.btn-form-azul-desc {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #0c4a6e;
+  line-height: 1.35;
+}
+
+.forms-hero-acoes-secundarias {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.forms-hero-acoes-secundarias .btn-admin-secundario {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.forms-embed-container {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.forms-embed-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 16px 20px;
+  border-radius: 16px;
+  background: var(--bg-superficie);
+  border: 1px solid rgba(125, 211, 252, 0.25);
+  box-shadow: var(--sombra-card);
+  backdrop-filter: blur(12px);
+}
+
+.forms-embed-identidade {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.forms-embed-titulo {
+  font-size: clamp(1.1rem, 2vw, 1.45rem);
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--texto-principal);
+}
+
+.forms-embed-titulo .forms-subtitulo {
+  margin-top: 2px;
+  font-size: 0.84em;
+}
+
+.forms-pill-ativo {
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(125, 211, 252, 0.42);
+  color: #bae6fd;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.app-wrapper.tema-claro .forms-pill-ativo {
+  background: rgba(14, 165, 233, 0.14);
+  border-color: rgba(2, 132, 199, 0.35);
+  color: #0369a1;
+}
+
+.forms-embed-acoes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.forms-embed-acoes .btn-admin-secundario {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.btn-form-trocar {
+  padding: 10px 16px;
+  border-radius: 11px;
+  border: 1px solid rgba(125, 211, 252, 0.55);
+  background: linear-gradient(135deg, #bae6fd 0%, #7dd3fc 100%);
+  color: #082f49;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.2s ease;
+}
+
+.btn-form-trocar:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(56, 189, 248, 0.32);
+}
+
+.forms-backup-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 13px 18px;
+  border-radius: 14px;
+  background: var(--bg-superficie);
+  border: 1px solid var(--borda);
+  backdrop-filter: blur(10px);
+}
+
+.forms-backup-texto {
+  flex: 1 1 280px;
+  font-size: 0.86rem;
+  color: var(--texto-secundario);
+  line-height: 1.45;
+}
+
+.btn-form-backup {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 11px;
+  border: 1px solid rgba(125, 211, 252, 0.45);
+  background: rgba(56, 189, 248, 0.14);
+  color: #bae6fd;
+  font-size: 0.86rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.btn-form-backup:hover {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: rgba(125, 211, 252, 0.78);
+  transform: translateY(-1px);
+}
+
+.app-wrapper.tema-claro .btn-form-backup {
+  background: rgba(14, 165, 233, 0.12);
+  border-color: rgba(2, 132, 199, 0.4);
+  color: #0369a1;
+}
+
+.app-wrapper.tema-claro .btn-form-backup:hover {
+  background: rgba(14, 165, 233, 0.22);
+}
+
+.forms-iframe-wrap {
+  position: relative;
+  border-radius: 16px;
+  padding: 10px;
+  background: var(--bg-superficie);
+  border: 1px solid rgba(125, 211, 252, 0.24);
+  box-shadow: var(--sombra-card);
+  overflow: hidden;
+}
+
+.forms-iframe {
+  width: 100%;
+  height: clamp(680px, 78vh, 1120px);
+  border: 0;
+  display: block;
+  background: #ffffff;
+  border-radius: 11px;
+}
+
+.forms-iframe-loading {
+  position: absolute;
+  inset: 10px;
+  z-index: 2;
+  border-radius: 11px;
+  background: rgba(15, 23, 42, 0.76);
+  backdrop-filter: blur(4px);
+  color: #e0f2fe;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.forms-spinner {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 3px solid rgba(186, 230, 253, 0.25);
+  border-top-color: #7dd3fc;
+  animation: forms-spin 0.8s linear infinite;
+}
+
+@keyframes forms-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* =========================================
    FOOTER COM REDES SOCIAIS
 ========================================= */
@@ -3710,6 +4153,19 @@ body {
 
   .btn-links-header {
     padding: 8px 10px;
+  }
+
+  .forms-botoes-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .forms-embed-topo {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .forms-iframe {
+    height: clamp(560px, 74vh, 880px);
   }
 }
 

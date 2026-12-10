@@ -2,6 +2,11 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.14] - 2026-12-10
+- Nova página de formulários da Allowlist (`/formularios`) com o título **Midiri SMP - Allowlist / Cidade dos Vagalumes**, efeito visual contínuo de neve e dois botões em azul claro (**Formulário de aventureire** e **Formulário de crianças**).
+- Páginas internas dedicadas (`/formularios/aventureire` e `/formularios/criancas`) mantendo o usuário dentro do domínio do site com iframe do Google Forms e barra de backup (**Abrir formulário diretamente**) caso o navegador bloqueie cookies de terceiros.
+- Adicionado atalho **Formulários** no menu **Links relacionados** e botão **Testar página forms** no cabeçalho do painel `/admin`.
+
 ## [v0.13.2] - 2026-12-10
 - Adicionadas dicas de formatação Markdown e menções do Discord abaixo dos campos de mensagem do painel e da mensagem inicial de cada opção de ticket em `/admin`.
 
