@@ -270,9 +270,9 @@ export default function BotTextsManager({
                       <span className="quiz-id-badge">{item.module}</span>
                       {item.command && <span className="pill-meta">{item.command}</span>}
                       {item.isCustomized ? (
-                        <span className="pill-roxo">Personalizado</span>
+                        <span className="pill-roxo">Ativo no bot (Personalizado)</span>
                       ) : (
-                        <span className="pill-meta">Padrão do bot</span>
+                        <span className="pill-meta">Padrão de fábrica</span>
                       )}
                       {item.defaultUpdatedSinceCustom && (
                         <span className="pill-punicao alerta">Novo padrão no bot</span>
@@ -369,7 +369,7 @@ export default function BotTextsManager({
 
                 {item.isCustomized && (
                   <div className="bot-text-default-preview">
-                    <strong>Padrão atual no bot:</strong>
+                    <strong>Texto original de fábrica (usado ao clicar em Restaurar padrão):</strong>
                     <pre>{item.defaultText}</pre>
                   </div>
                 )}

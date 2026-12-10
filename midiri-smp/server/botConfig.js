@@ -778,6 +778,7 @@ const DEFAULT_TICKET_PANEL = {
       categoryId: null,
       welcomeMessage: '',
       staffRoleIds: [],
+      enabled: true,
     },
   ],
   updatedAt: null,
@@ -908,6 +909,7 @@ function sanitizeTicketPanel(raw, existing = null) {
           ? item.welcomeMessage.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim().slice(0, 1500)
           : '',
       staffRoleIds: sanitizeSnowflakeArray(item.staffRoleIds),
+      enabled: item.enabled !== false,
     });
   }
 

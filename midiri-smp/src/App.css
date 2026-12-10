@@ -3274,6 +3274,88 @@ body {
   border-radius: 12px;
   background: var(--bg-chat-box);
   border: 1px solid var(--borda);
+  transition: opacity 0.18s ease, border-color 0.18s ease;
+}
+
+.ticket-opcao-editor.pausada {
+  opacity: 0.72;
+  border-style: dashed;
+}
+
+.ticket-opcao-titulo-linha {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ticket-opt-toggle {
+  transform: scale(0.84);
+  transform-origin: center;
+}
+
+.ticket-quick-switches {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--bg-chat-box);
+  border: 1px solid var(--borda);
+}
+
+.ticket-quick-switches-topo {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ticket-quick-switches-topo strong {
+  font-size: 0.9rem;
+  color: var(--texto-principal);
+}
+
+.ticket-quick-switches-topo span {
+  font-size: 0.78rem;
+  color: var(--texto-secundario);
+}
+
+.ticket-quick-switches-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ticket-quick-switch-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--bg-superficie-alt);
+  border: 1px solid var(--borda);
+  min-width: 210px;
+  flex: 1 1 210px;
+  max-width: 310px;
+}
+
+.ticket-quick-switch-item.pausada {
+  opacity: 0.75;
+  border-style: dashed;
+}
+
+.ticket-quick-switch-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ticket-quick-switch-info strong {
+  font-size: 0.85rem;
+  color: var(--texto-principal);
+  word-break: break-word;
 }
 
 .ticket-roles-picker {
@@ -3337,6 +3419,12 @@ body {
   font-weight: 600;
 }
 
+.discord-preview-btn.desativado {
+  background: #4e5058;
+  color: #b5bac1;
+  opacity: 0.65;
+}
+
 .discord-preview-select-wrap {
   margin-left: 48px;
   margin-top: 8px;
@@ -3374,6 +3462,11 @@ body {
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   font-size: 0.8rem;
   color: #f2f3f5;
+}
+
+.discord-preview-select-item.pausada {
+  opacity: 0.55;
+  text-decoration: line-through;
 }
 
 .discord-preview-select-item:last-child {

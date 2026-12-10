@@ -2,6 +2,10 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.13.1] - 2026-12-10
+- Adicionado switch rápido no topo da aba **Tickets** e switch individual em cada opção para pausar/reativar temporariamente qualquer tipo de ticket (ex.: *Lore*) com atualização automática do painel no Discord e reflexo na pré-visualização.
+- Clareza nos rótulos do módulo **Textos do Bot** (`Ativo no bot (Personalizado)` e `Texto original de fábrica (usado ao clicar em Restaurar padrão)`).
+
 ## [v0.13] - 2026-12-10
 - Novo módulo completo de **Tickets** no painel `/admin` (`TicketsManager`): configure a mensagem de abertura (Dropdown ou Botões), cargos da equipe, categorias do Discord por opção com pré-visualização ao vivo, acompanhe os tickets **Abertos** ordenados pelos inativos há mais tempo, e gerencie **Fechados (Canal Ativo)** (com **Reabrir** e **Excluir Canal**) e **Excluídos (Histórico)**.
 - Novo módulo dinâmico **Textos do Bot** (`BotTextsManager`) sincronizado automaticamente com o catálogo do **MidiriBOT**, permitindo editar textos de comandos e eventos, restaurar padrões e detectar quando o bot atualiza textos padrão.

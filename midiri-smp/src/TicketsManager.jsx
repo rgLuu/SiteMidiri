@@ -57,6 +57,7 @@ function criarOpcaoVazia(indice = 1) {
     categoryId: '',
     welcomeMessage: '',
     staffRoleIds: [],
+    enabled: true,
   };
 }
 
@@ -72,6 +73,7 @@ function normalizarPainelParaEstado(panel) {
           categoryId: o.categoryId || '',
           welcomeMessage: o.welcomeMessage || '',
           staffRoleIds: Array.isArray(o.staffRoleIds) ? o.staffRoleIds : [],
+          enabled: o.enabled !== false,
         }))
       : [
           {
@@ -82,6 +84,7 @@ function normalizarPainelParaEstado(panel) {
             categoryId: '',
             welcomeMessage: '',
             staffRoleIds: [],
+            enabled: true,
           },
         ];
 
@@ -125,6 +128,7 @@ export default function TicketsManager({
   const [ticketParaExcluir, setTicketParaExcluir] = useState(null);
   const [motivoFechar, setMotivoFechar] = useState('');
   const [acaoTicketId, setAcaoTicketId] = useState('');
+  const [alternandoOpcaoId, setAlternandoOpcaoId] = useState('');
   const [feedback, setFeedback] = useState(null);
   const [agoraMs, setAgoraMs] = useState(() => Date.now());
 
@@ -300,6 +304,7 @@ export default function TicketsManager({
         emoji: o.emoji.trim(),
         categoryId: o.categoryId || null,
         welcomeMessage: o.welcomeMessage.trim(),
+        enabled: o.enabled !== false,
       }))
       .filter((o) => o.label);
 
@@ -310,6 +315,51 @@ export default function TicketsManager({
       maxOpenPerUser: Math.max(1, Math.min(10, Number(panelForm.maxOpenPerUser) || 3)),
       options: opcoesValidas,
     };
+  };
+
+  const handleToggleRapidoOpcao = async (optId) => {
+    const base = montarPayloadPainel();
+    const alvo = base.options.find((o) => o.id === optId);
+    if (!alvo) return;
+    const proximoEstado = alvo.enabled === false;
+    const proximoPayload = {
+      ...base,
+      options: base.options.map((o) =>
+        o.id === optId ? { ...o, enabled: proximoEstado } : o
+      ),
+    };
+
+    setAlternandoOpcaoId(optId);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/admin/bot/tickets/panel', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ panel: proximoPayload }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'Não foi possível alternar a opção de ticket.');
+      }
+      if (data.tickets) {
+        onTicketsChange?.(data.tickets);
+      }
+      setDraftPanelForm(null);
+      setFeedback({
+        tipo: 'ok',
+        texto: proximoEstado
+          ? `Opção "${alvo.label}" reativada e atualizada no painel do Discord.`
+          : `Opção "${alvo.label}" pausada temporariamente no Discord.`,
+      });
+    } catch (err) {
+      setFeedback({
+        tipo: 'erro',
+        texto: err?.message || 'Erro ao alternar opção de ticket.',
+      });
+    } finally {
+      setAlternandoOpcaoId('');
+    }
   };
 
   const handleSalvarPainel = async () => {
@@ -570,6 +620,51 @@ export default function TicketsManager({
           role="status"
         >
           <span>{feedback.texto}</span>
+        </div>
+      )}
+
+      {/* Barra rápida de switches para pausar/reativar opções de ticket com 1 clique */}
+      {panelForm.options.some((o) => o.label.trim()) && (
+        <div className="ticket-quick-switches" aria-label="Ativar ou pausar opções de ticket rapidamente">
+          <div className="ticket-quick-switches-topo">
+            <strong>Disponibilidade das opções de ticket</strong>
+            <span>Ative ou pause cada tipo de ticket temporariamente (atualiza o painel no Discord automaticamente).</span>
+          </div>
+          <div className="ticket-quick-switches-grid">
+            {panelForm.options
+              .filter((o) => o.label.trim())
+              .map((opt) => {
+                const ativa = opt.enabled !== false;
+                const ocupando = alternandoOpcaoId === opt.id;
+                return (
+                  <div
+                    key={opt.id}
+                    className={`ticket-quick-switch-item ${ativa ? 'ativa' : 'pausada'}`}
+                  >
+                    <div className="ticket-quick-switch-info">
+                      <strong>
+                        {opt.emoji ? `${opt.emoji} ` : ''}
+                        {opt.label}
+                      </strong>
+                      <span className={`pill-modulo-estado ${ativa ? 'ativo' : 'inativo'}`}>
+                        {ativa ? 'Aceitando' : 'Pausada'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={ativa}
+                      aria-label={`${ativa ? 'Pausar' : 'Ativar'} opção de ticket ${opt.label}`}
+                      className={`admin-toggle ${ativa ? 'ligado' : ''}`}
+                      disabled={ocupando || salvandoPainel || publicandoPainel}
+                      onClick={() => handleToggleRapidoOpcao(opt.id)}
+                    >
+                      <span className="admin-toggle-thumb" />
+                    </button>
+                  </div>
+                );
+              })}
+          </div>
         </div>
       )}
 
@@ -1044,11 +1139,32 @@ export default function TicketsManager({
               </div>
 
               <div className="ticket-opcoes-lista">
-                {panelForm.options.map((opt, idx) => (
-                  <div key={opt.id} className="ticket-opcao-editor">
+                {panelForm.options.map((opt, idx) => {
+                  const optAtiva = opt.enabled !== false;
+                  return (
+                  <div
+                    key={opt.id}
+                    className={`ticket-opcao-editor ${optAtiva ? '' : 'pausada'}`}
+                  >
                     <div className="embed-field-topo">
-                      <strong>Opção #{idx + 1}</strong>
+                      <div className="ticket-opcao-titulo-linha">
+                        <strong>Opção #{idx + 1}</strong>
+                        <span className={`pill-modulo-estado ${optAtiva ? 'ativo' : 'inativo'}`}>
+                          {optAtiva ? 'Ativa' : 'Pausada'}
+                        </span>
+                      </div>
                       <div className="embed-field-acoes">
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={optAtiva}
+                          aria-label={`${optAtiva ? 'Pausar' : 'Ativar'} opção ${opt.label || `#${idx + 1}`}`}
+                          title={optAtiva ? 'Pausar temporariamente esta opção' : 'Reativar esta opção'}
+                          className={`admin-toggle ticket-opt-toggle ${optAtiva ? 'ligado' : ''}`}
+                          onClick={() => atualizarOpcao(idx, 'enabled', !optAtiva)}
+                        >
+                          <span className="admin-toggle-thumb" />
+                        </button>
                         <button
                           type="button"
                           className="btn-field-mini"
@@ -1151,7 +1267,8 @@ export default function TicketsManager({
                       />
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
@@ -1240,29 +1357,45 @@ export default function TicketsManager({
                 {/* Simulação do componente interativo do Discord */}
                 {panelForm.interactionMode === 'buttons' ? (
                   <div className="discord-preview-buttons">
-                    {panelForm.options.map((opt) => (
-                      <span key={opt.id} className="discord-preview-btn">
-                        {opt.emoji ? `${opt.emoji} ` : ''}
-                        {opt.label.trim() || 'Opção sem nome'}
-                      </span>
-                    ))}
+                    {panelForm.options.map((opt) => {
+                      const ativa = opt.enabled !== false;
+                      return (
+                        <span
+                          key={opt.id}
+                          className={`discord-preview-btn ${ativa ? '' : 'desativado'}`}
+                        >
+                          {opt.emoji ? `${opt.emoji} ` : ''}
+                          {opt.label.trim() || 'Opção sem nome'}
+                          {!ativa ? ' (Pausada)' : ''}
+                        </span>
+                      );
+                    })}
                   </div>
                 ) : (
                   <div className="discord-preview-select-wrap">
                     <div className="discord-preview-select-box">
-                      <span>{panelForm.selectPlaceholder || 'Selecione uma opção...'}</span>
+                      <span>
+                        {panelForm.options.some((o) => o.enabled !== false)
+                          ? panelForm.selectPlaceholder || 'Selecione uma opção...'
+                          : 'Todas as opções de ticket estão temporariamente pausadas'}
+                      </span>
                       <span>▾</span>
                     </div>
                     <div className="discord-preview-select-menu">
                       {panelForm.options.map((opt) => {
+                        const ativa = opt.enabled !== false;
                         const catObj = opt.categoryId
                           ? listaCategorias.find((c) => c.id === opt.categoryId)
                           : null;
                         return (
-                          <div key={opt.id} className="discord-preview-select-item">
+                          <div
+                            key={opt.id}
+                            className={`discord-preview-select-item ${ativa ? '' : 'pausada'}`}
+                          >
                             <strong>
                               {opt.emoji ? `${opt.emoji} ` : ''}
                               {opt.label.trim() || 'Opção sem nome'}
+                              {!ativa ? ' — Pausada (oculta aos jogadores)' : ''}
                             </strong>
                             {opt.description.trim() && <span>{opt.description.trim()}</span>}
                             {catObj && (
