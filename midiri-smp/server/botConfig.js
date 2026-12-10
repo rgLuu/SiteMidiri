@@ -90,6 +90,14 @@ export const BOT_SETTING_SCHEMA = [
     defaultValue: true,
   },
   {
+    key: 'modules.tickets',
+    kind: 'bool',
+    category: 'modules',
+    label: 'Tickets',
+    description: 'Painel de atendimento por tickets no Discord com criação por categoria e controle de inatividade.',
+    defaultValue: true,
+  },
+  {
     key: 'settings.welcomeChannelId',
     kind: 'snowflake',
     category: 'channels',
@@ -112,6 +120,15 @@ export const BOT_SETTING_SCHEMA = [
     label: 'Canal de Logs / Anúncios de Moderação',
     description: 'Canal onde punições e registros administrativos da equipe são anunciados automaticamente.',
     defaultValue: '1526387753045196851',
+  },
+  {
+    key: 'settings.louisChannelId',
+    kind: 'snowflake',
+    category: 'channels',
+    label: 'Canal Anti-Contas Hackeadas (Louis)',
+    description:
+      'Canal armadilha: qualquer membro não-administrador que enviar mensagem aqui será expulso automaticamente ("Esta pessoa foi pega pelo Louis: Hacked account.") e registrado nos logs de punições.',
+    defaultValue: null,
   },
   {
     key: 'settings.pointsVoicePerHour',
@@ -738,6 +755,341 @@ function sanitizeQuizQuestions(rawList) {
   return out;
 }
 
+const DEFAULT_TICKET_PANEL = {
+  channelId: null,
+  messageId: null,
+  title: 'Central de Atendimento — Midiri SMP',
+  description:
+    'Precisa de ajuda, quer fazer uma denúncia ou tirar alguma dúvida?\nSelecione abaixo a opção correspondente para abrir um ticket privado com a equipe.',
+  color: '#9333ea',
+  imageUrl: '',
+  footerText: 'Midiri SMP • Sistema de Tickets',
+  selectPlaceholder: 'Selecione o motivo do seu ticket...',
+  interactionMode: 'select',
+  defaultCategoryId: null,
+  staffRoleIds: [],
+  maxOpenPerUser: 3,
+  options: [
+    {
+      id: 'suporte',
+      label: 'Suporte Geral',
+      description: 'Dúvidas gerais, problemas técnicos ou ajuda no servidor.',
+      emoji: '🎫',
+      categoryId: null,
+      welcomeMessage: '',
+      staffRoleIds: [],
+    },
+  ],
+  updatedAt: null,
+  updatedBy: 'default',
+};
+
+function sanitizeCategories(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const item of rawList.slice(0, 150)) {
+    if (!item || typeof item !== 'object') continue;
+    const id = typeof item.id === 'string' ? item.id.trim() : '';
+    const name = typeof item.name === 'string' ? item.name.trim().slice(0, 64) : '';
+    if (!SNOWFLAKE_RE.test(id) || !name || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, name });
+  }
+  return out;
+}
+
+function sanitizeRoles(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const item of rawList.slice(0, 150)) {
+    if (!item || typeof item !== 'object') continue;
+    const id = typeof item.id === 'string' ? item.id.trim() : '';
+    const name = typeof item.name === 'string' ? item.name.trim().slice(0, 64) : '';
+    if (!SNOWFLAKE_RE.test(id) || !name || seen.has(id)) continue;
+    seen.add(id);
+    const color =
+      typeof item.color === 'string' && HEX_COLOR_RE.test(item.color.trim())
+        ? item.color.trim().startsWith('#')
+          ? item.color.trim().toLowerCase()
+          : `#${item.color.trim().toLowerCase()}`
+        : null;
+    out.push({ id, name, color });
+  }
+  return out;
+}
+
+function sanitizeSnowflakeArray(raw, maxItems = 15) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const val of raw.slice(0, maxItems)) {
+    const s = String(val || '').trim();
+    if (!SNOWFLAKE_RE.test(s) || seen.has(s)) continue;
+    seen.add(s);
+    out.push(s);
+  }
+  return out;
+}
+
+function sanitizeTicketPanel(raw, existing = null) {
+  const base = existing && typeof existing === 'object' ? existing : DEFAULT_TICKET_PANEL;
+  const src = raw && typeof raw === 'object' ? raw : {};
+
+  const pickStr = (key, fallback, maxLen, preserveNewlines = false) => {
+    const val = key in src ? src[key] : base[key];
+    if (typeof val !== 'string') return fallback;
+    const norm = val.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    const clean = preserveNewlines ? norm.trim() : norm.replace(/\s+/g, ' ').trim();
+    return clean.slice(0, maxLen);
+  };
+
+  const pickSnowflake = (key) => {
+    const val = key in src ? src[key] : base[key];
+    if (!val) return null;
+    const s = String(val).trim();
+    return SNOWFLAKE_RE.test(s) ? s : null;
+  };
+
+  const rawColor = 'color' in src ? src.color : base.color;
+  const color =
+    typeof rawColor === 'string' && HEX_COLOR_RE.test(rawColor.trim())
+      ? rawColor.trim().startsWith('#')
+        ? rawColor.trim().toLowerCase()
+        : `#${rawColor.trim().toLowerCase()}`
+      : '#9333ea';
+
+  const rawImg = 'imageUrl' in src ? src.imageUrl : base.imageUrl;
+  const imageUrl =
+    typeof rawImg === 'string' && HTTP_URL_RE.test(rawImg.trim()) ? rawImg.trim().slice(0, 500) : '';
+
+  const rawMode = String('interactionMode' in src ? src.interactionMode : base.interactionMode || 'select')
+    .trim()
+    .toLowerCase();
+  const interactionMode = rawMode === 'buttons' ? 'buttons' : 'select';
+
+  const rawMax = Number('maxOpenPerUser' in src ? src.maxOpenPerUser : base.maxOpenPerUser ?? 3);
+  const maxOpenPerUser = Number.isFinite(rawMax) ? Math.max(1, Math.min(10, Math.floor(rawMax))) : 3;
+
+  const rawOptions = Array.isArray(src.options)
+    ? src.options
+    : Array.isArray(base.options)
+      ? base.options
+      : DEFAULT_TICKET_PANEL.options;
+
+  const options = [];
+  const seenIds = new Set();
+  for (let idx = 0; idx < Math.min(25, rawOptions.length); idx += 1) {
+    const item = rawOptions[idx];
+    if (!item || typeof item !== 'object') continue;
+    const label = typeof item.label === 'string' ? item.label.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+    if (!label) continue;
+    let id = typeof item.id === 'string' ? item.id.trim().replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 48) : '';
+    if (id.length < 2) {
+      id = `opt_${idx + 1}_${crypto.randomBytes(2).toString('hex')}`;
+    }
+    if (seenIds.has(id)) {
+      id = `${id.slice(0, 40)}_${idx + 1}`;
+    }
+    seenIds.add(id);
+    const catId = item.categoryId && SNOWFLAKE_RE.test(String(item.categoryId).trim())
+      ? String(item.categoryId).trim()
+      : null;
+    options.push({
+      id,
+      label,
+      description:
+        typeof item.description === 'string' ? item.description.replace(/\s+/g, ' ').trim().slice(0, 100) : '',
+      emoji: typeof item.emoji === 'string' ? item.emoji.trim().slice(0, 64) : '',
+      categoryId: catId,
+      welcomeMessage:
+        typeof item.welcomeMessage === 'string'
+          ? item.welcomeMessage.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim().slice(0, 1500)
+          : '',
+      staffRoleIds: sanitizeSnowflakeArray(item.staffRoleIds),
+    });
+  }
+
+  const rawUpdated = 'updatedAt' in src ? src.updatedAt : base.updatedAt;
+  const updatedAt = parseTimestampMs(rawUpdated) !== null ? rawUpdated : null;
+
+  return {
+    channelId: pickSnowflake('channelId'),
+    messageId: pickSnowflake('messageId'),
+    title: pickStr('title', DEFAULT_TICKET_PANEL.title, 256) || DEFAULT_TICKET_PANEL.title,
+    description: pickStr('description', DEFAULT_TICKET_PANEL.description, 3500, true),
+    color,
+    imageUrl,
+    footerText: pickStr('footerText', DEFAULT_TICKET_PANEL.footerText, 200),
+    selectPlaceholder:
+      pickStr('selectPlaceholder', DEFAULT_TICKET_PANEL.selectPlaceholder, 150) ||
+      DEFAULT_TICKET_PANEL.selectPlaceholder,
+    interactionMode,
+    defaultCategoryId: pickSnowflake('defaultCategoryId'),
+    staffRoleIds: sanitizeSnowflakeArray('staffRoleIds' in src ? src.staffRoleIds : base.staffRoleIds),
+    maxOpenPerUser,
+    options: options.length > 0 ? options : DEFAULT_TICKET_PANEL.options,
+    updatedAt,
+    updatedBy: pickStr('updatedBy', 'default', 80) || 'default',
+  };
+}
+
+function sanitizeTicketItem(item) {
+  if (!item || typeof item !== 'object') return null;
+  const id = typeof item.id === 'string' ? item.id.trim().slice(0, 64) : '';
+  const number = Math.max(1, Math.floor(Number(item.number) || 0));
+  if (!id || !number) return null;
+
+  const createdAt = parseTimestampMs(item.createdAt) !== null ? item.createdAt : null;
+  const lastActivityAt = parseTimestampMs(item.lastActivityAt) !== null ? item.lastActivityAt : createdAt;
+  const closedAt = parseTimestampMs(item.closedAt) !== null ? item.closedAt : null;
+  const inactiveSeconds = Number.isFinite(Number(item.inactiveSeconds))
+    ? Math.max(0, Math.floor(Number(item.inactiveSeconds)))
+    : lastActivityAt
+      ? Math.max(0, Math.floor((Date.now() - parseTimestampMs(lastActivityAt)) / 1000))
+      : 0;
+
+  return {
+    id,
+    number,
+    channelId: item.channelId && SNOWFLAKE_RE.test(String(item.channelId)) ? String(item.channelId) : null,
+    channelName: typeof item.channelName === 'string' ? item.channelName.trim().slice(0, 100) : `ticket-${number}`,
+    optionId: typeof item.optionId === 'string' ? item.optionId.trim().slice(0, 48) : '',
+    optionLabel: typeof item.optionLabel === 'string' ? item.optionLabel.trim().slice(0, 80) : 'Ticket',
+    categoryId: item.categoryId && SNOWFLAKE_RE.test(String(item.categoryId)) ? String(item.categoryId) : null,
+    categoryName: typeof item.categoryName === 'string' && item.categoryName.trim() ? item.categoryName.trim().slice(0, 64) : null,
+    creatorId: item.creatorId && SNOWFLAKE_RE.test(String(item.creatorId)) ? String(item.creatorId) : null,
+    creatorName: typeof item.creatorName === 'string' && item.creatorName.trim() ? item.creatorName.trim().slice(0, 80) : 'Jogador',
+    creatorUsername: typeof item.creatorUsername === 'string' ? item.creatorUsername.trim().slice(0, 60) : '',
+    creatorAvatar: sanitizeAvatarUrl(item.creatorAvatar),
+    claimedById: item.claimedById && SNOWFLAKE_RE.test(String(item.claimedById)) ? String(item.claimedById) : null,
+    claimedByName: typeof item.claimedByName === 'string' && item.claimedByName.trim() ? item.claimedByName.trim().slice(0, 80) : null,
+    status: item.status === 'deleted' ? 'deleted' : item.status === 'closed' ? 'closed' : 'open',
+    createdAt,
+    lastActivityAt,
+    lastMessageBy: typeof item.lastMessageBy === 'string' ? item.lastMessageBy.trim().slice(0, 80) : '',
+    lastMessagePreview: typeof item.lastMessagePreview === 'string' ? item.lastMessagePreview.trim().slice(0, 140) : '',
+    messageCount: Math.max(0, Math.floor(Number(item.messageCount) || 0)),
+    inactiveSeconds,
+    closedAt,
+    closedBy: typeof item.closedBy === 'string' && item.closedBy.trim() ? item.closedBy.trim().slice(0, 80) : null,
+    closeReason: typeof item.closeReason === 'string' && item.closeReason.trim() ? item.closeReason.trim().slice(0, 200) : null,
+    deletedAt: parseTimestampMs(item.deletedAt) !== null ? item.deletedAt : null,
+    deletedBy: typeof item.deletedBy === 'string' && item.deletedBy.trim() ? item.deletedBy.trim().slice(0, 80) : null,
+  };
+}
+
+function sanitizeTicketsSnapshot(raw, existingPanel = null) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const open = Array.isArray(src.open) ? src.open.slice(0, 200).map(sanitizeTicketItem).filter(Boolean) : [];
+  open.sort((a, b) => b.inactiveSeconds - a.inactiveSeconds || a.number - b.number);
+  const closed = Array.isArray(src.closed)
+    ? src.closed.slice(0, 100).map(sanitizeTicketItem).filter(Boolean)
+    : [];
+  const deleted = Array.isArray(src.deleted)
+    ? src.deleted.slice(0, 100).map(sanitizeTicketItem).filter(Boolean)
+    : [];
+  const incomingPanel = src.panel && typeof src.panel === 'object' ? sanitizeTicketPanel(src.panel, existingPanel) : null;
+  let panel = existingPanel ? sanitizeTicketPanel(existingPanel) : sanitizeTicketPanel(null);
+  if (incomingPanel) {
+    const incMs = parseTimestampMs(incomingPanel.updatedAt);
+    const curMs = parseTimestampMs(panel.updatedAt);
+    if (curMs === null || (incMs !== null && incMs >= curMs)) {
+      panel = incomingPanel;
+    }
+  }
+  return {
+    updatedAt: parseTimestampMs(src.updatedAt) !== null ? src.updatedAt : new Date().toISOString(),
+    panel,
+    open,
+    closed,
+    deleted,
+  };
+}
+
+function sanitizeBotTextsState(raw, existingOverrides = {}) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const catalogVersion =
+    typeof src.catalogVersion === 'string' && src.catalogVersion.trim()
+      ? src.catalogVersion.trim().slice(0, 64)
+      : null;
+
+  const mergedOverrides = { ...(existingOverrides || {}) };
+  if (src.overrides && typeof src.overrides === 'object') {
+    for (const [key, entry] of Object.entries(src.overrides)) {
+      if (!key || !entry || typeof entry !== 'object') continue;
+      const remMs = parseTimestampMs(entry.updatedAt);
+      const locMs = parseTimestampMs(mergedOverrides[key]?.updatedAt);
+      if (remMs !== null && (locMs === null || remMs >= locMs)) {
+        mergedOverrides[key] = {
+          value: typeof entry.value === 'string' ? entry.value.slice(0, 4000) : null,
+          baseDefaultHash: typeof entry.baseDefaultHash === 'string' ? entry.baseDefaultHash.slice(0, 32) : '',
+          updatedAt: entry.updatedAt,
+          updatedBy: typeof entry.updatedBy === 'string' ? entry.updatedBy.slice(0, 80) : 'bot',
+        };
+      }
+    }
+  }
+
+  const items = [];
+  const seen = new Set();
+  if (Array.isArray(src.items)) {
+    for (const item of src.items.slice(0, 500)) {
+      if (!item || typeof item !== 'object') continue;
+      const key = typeof item.key === 'string' ? item.key.trim().slice(0, 100) : '';
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+
+      const defaultText = typeof item.defaultText === 'string' ? item.defaultText.slice(0, 4000) : '';
+      const ov = mergedOverrides[key];
+      const ovMs = parseTimestampMs(ov?.updatedAt);
+      const itemMs = parseTimestampMs(item.updatedAt);
+
+      let customText =
+        typeof item.customText === 'string' && item.customText.trim()
+          ? item.customText.slice(0, 4000)
+          : null;
+      let updatedAt = itemMs !== null ? item.updatedAt : null;
+      let updatedBy = typeof item.updatedBy === 'string' ? item.updatedBy.slice(0, 80) : 'bot';
+
+      if (ov && ovMs !== null && (itemMs === null || ovMs > itemMs)) {
+        customText = typeof ov.value === 'string' && ov.value.trim() ? ov.value : null;
+        updatedAt = ov.updatedAt;
+        updatedBy = ov.updatedBy || 'site';
+      }
+
+      const isCustomized = Boolean(customText && customText !== defaultText);
+      items.push({
+        key,
+        module: typeof item.module === 'string' && item.module.trim() ? item.module.trim().slice(0, 80) : 'Geral',
+        command: typeof item.command === 'string' ? item.command.trim().slice(0, 120) : '',
+        label: typeof item.label === 'string' && item.label.trim() ? item.label.trim().slice(0, 140) : key,
+        description: typeof item.description === 'string' ? item.description.trim().slice(0, 300) : '',
+        defaultText,
+        customText: isCustomized ? customText : null,
+        value: isCustomized ? customText : defaultText,
+        isCustomized,
+        defaultUpdatedSinceCustom: Boolean(item.defaultUpdatedSinceCustom && isCustomized),
+        placeholders: Array.isArray(item.placeholders)
+          ? item.placeholders.map((p) => String(p).trim().slice(0, 40)).filter(Boolean).slice(0, 20)
+          : [],
+        multiline: Boolean(item.multiline),
+        maxLength: Math.max(50, Math.min(4000, Math.floor(Number(item.maxLength) || 1500))),
+        updatedAt,
+        updatedBy,
+      });
+    }
+  }
+
+  return {
+    catalogVersion,
+    updatedAt: new Date().toISOString(),
+    items,
+    overrides: mergedOverrides,
+  };
+}
+
 class BotConfigService {
   constructor() {
     this.fields = this.createDefaultFields();
@@ -748,12 +1100,16 @@ class BotConfigService {
       guildId: null,
     };
     this.channels = [];
+    this.categories = [];
+    this.roles = [];
     this.punishments = sanitizePunishments(null);
     this.embedsMap = new Map();
     this.deletedEmbeds = {};
     this.webhooksMap = new Map();
     this.deletedWebhooks = {};
     this.quizQuestions = [];
+    this.tickets = sanitizeTicketsSnapshot(null);
+    this.botTexts = sanitizeBotTextsState(null);
     this.pendingEmbedJobs = new Map();
     this.lastSeenAt = null;
     this.botSseClients = new Set();
@@ -804,6 +1160,12 @@ class BotConfigService {
       if (Array.isArray(raw?.channels)) {
         this.channels = sanitizeChannels(raw.channels);
       }
+      if (Array.isArray(raw?.categories)) {
+        this.categories = sanitizeCategories(raw.categories);
+      }
+      if (Array.isArray(raw?.roles)) {
+        this.roles = sanitizeRoles(raw.roles);
+      }
       if (raw?.punishments && typeof raw.punishments === 'object') {
         this.punishments = sanitizePunishments(raw.punishments);
       }
@@ -815,6 +1177,12 @@ class BotConfigService {
       }
       if (Array.isArray(raw?.quizQuestions)) {
         this.quizQuestions = sanitizeQuizQuestions(raw.quizQuestions);
+      }
+      if (raw?.tickets && typeof raw.tickets === 'object') {
+        this.tickets = sanitizeTicketsSnapshot(raw.tickets, this.tickets?.panel);
+      }
+      if (raw?.botTexts && typeof raw.botTexts === 'object') {
+        this.botTexts = sanitizeBotTextsState(raw.botTexts, this.botTexts?.overrides);
       }
       if (typeof raw?.lastSeenAt === 'string' && parseTimestampMs(raw.lastSeenAt) !== null) {
         this.lastSeenAt = raw.lastSeenAt;
@@ -832,10 +1200,14 @@ class BotConfigService {
           fields: this.fields,
           botMeta: this.botMeta,
           channels: this.channels,
+          categories: this.categories,
+          roles: this.roles,
           punishments: this.punishments,
           embeds: this.exportEmbedsSyncState(),
           webhooks: this.exportWebhooksSyncState(),
           quizQuestions: this.quizQuestions,
+          tickets: this.tickets,
+          botTexts: this.botTexts,
           lastSeenAt: this.lastSeenAt,
         }),
         'utf-8'
@@ -1174,10 +1546,14 @@ class BotConfigService {
       fields: this.fields,
       botStatus: this.getBotStatus(),
       channels: this.channels,
+      categories: this.categories,
+      roles: this.roles,
       punishments: this.punishments,
       embeds: this.listEmbeds(),
       webhooks: this.listWebhooks(),
       quizQuestions: this.quizQuestions,
+      tickets: this.tickets,
+      botTexts: this.botTexts,
       serverTime: new Date().toISOString(),
     };
   }
@@ -1379,6 +1755,12 @@ class BotConfigService {
             if (Array.isArray(body.botMeta.channels)) {
               this.channels = sanitizeChannels(body.botMeta.channels);
             }
+            if (Array.isArray(body.botMeta.categories)) {
+              this.categories = sanitizeCategories(body.botMeta.categories);
+            }
+            if (Array.isArray(body.botMeta.roles)) {
+              this.roles = sanitizeRoles(body.botMeta.roles);
+            }
           }
 
           if (body?.punishments && typeof body.punishments === 'object') {
@@ -1397,6 +1779,14 @@ class BotConfigService {
             this.quizQuestions = sanitizeQuizQuestions(body.quizQuestions);
           }
 
+          if (body?.tickets && typeof body.tickets === 'object') {
+            this.tickets = sanitizeTicketsSnapshot(body.tickets, this.tickets?.panel);
+          }
+
+          if (body?.botTexts && typeof body.botTexts === 'object') {
+            this.botTexts = sanitizeBotTextsState(body.botTexts, this.botTexts?.overrides);
+          }
+
           const { changedFromBot, changedFromServer } = this.mergeIncomingBotFields(body?.fields);
           this.saveToTempCache();
 
@@ -1406,10 +1796,14 @@ class BotConfigService {
             fields: this.fields,
             botStatus: this.getBotStatus(),
             channels: this.channels,
+            categories: this.categories,
+            roles: this.roles,
             punishments: this.punishments,
             embeds: this.listEmbeds(),
             webhooks: this.listWebhooks(),
             quizQuestions: this.quizQuestions,
+            tickets: this.tickets,
+            botTexts: this.botTexts,
             serverTime: nowIso,
           });
 
@@ -1418,6 +1812,8 @@ class BotConfigService {
             fields: this.fields,
             embeds: this.exportEmbedsSyncState(),
             webhooks: this.exportWebhooksSyncState(),
+            ticketPanel: this.tickets?.panel || null,
+            botTextOverrides: this.botTexts?.overrides || {},
             changedFromBot,
             changedFromServer,
             serverTime: nowIso,
@@ -1462,12 +1858,26 @@ class BotConfigService {
           if (Array.isArray(body?.quizQuestions)) {
             this.quizQuestions = sanitizeQuizQuestions(body.quizQuestions);
           }
+          if (body?.tickets && typeof body.tickets === 'object') {
+            this.tickets = sanitizeTicketsSnapshot(body.tickets, null);
+          }
+          if (body?.botTexts && typeof body.botTexts === 'object') {
+            this.botTexts = sanitizeBotTextsState(body.botTexts, this.botTexts?.overrides);
+          }
           this.saveToTempCache();
 
           this.broadcastToAdminSse({
-            type: Array.isArray(body?.quizQuestions) ? 'quiz_update' : 'embeds_update',
+            type: body?.botTexts
+              ? 'bot_texts_update'
+              : body?.tickets
+                ? 'tickets_update'
+                : Array.isArray(body?.quizQuestions)
+                  ? 'quiz_update'
+                  : 'embeds_update',
             embeds: this.listEmbeds(),
             quizQuestions: this.quizQuestions,
+            tickets: this.tickets,
+            botTexts: this.botTexts,
             botStatus: this.getBotStatus(),
             serverTime: nowIso,
           });
@@ -1504,6 +1914,8 @@ class BotConfigService {
           fields: this.fields,
           embeds: this.exportEmbedsSyncState(),
           webhooks: this.exportWebhooksSyncState(),
+          ticketPanel: this.tickets?.panel || null,
+          botTextOverrides: this.botTexts?.overrides || {},
           serverTime: this.lastSeenAt,
         },
         () => {
@@ -1881,6 +2293,441 @@ class BotConfigService {
           sendJson(res, err?.statusCode || 400, {
             ok: false,
             error: err?.message || 'Erro ao remover pergunta do quiz.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/tickets' && req.method === 'GET') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+      sendJson(res, 200, {
+        ok: true,
+        tickets: this.tickets,
+        categories: this.categories,
+        roles: this.roles,
+      });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/tickets/panel' && req.method === 'POST') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      readJsonBody(req)
+        .then(async (body) => {
+          const nowIso = new Date().toISOString();
+          const rawPanel = body?.panel && typeof body.panel === 'object' ? body.panel : body;
+          const sanitizedPanel = sanitizeTicketPanel(
+            {
+              ...rawPanel,
+              updatedAt: nowIso,
+              updatedBy: `site:${session.email}`,
+            },
+            this.tickets?.panel
+          );
+          if (!sanitizedPanel.options || sanitizedPanel.options.length === 0) {
+            throw Object.assign(new Error('Adicione pelo menos uma opção de ticket.'), {
+              statusCode: 400,
+            });
+          }
+
+          this.tickets = {
+            ...this.tickets,
+            panel: sanitizedPanel,
+            updatedAt: nowIso,
+          };
+          this.saveToTempCache();
+
+          this.broadcastToBotSse({
+            type: 'tickets_update',
+            ticketPanel: sanitizedPanel,
+            serverTime: nowIso,
+          });
+          this.broadcastToAdminSse({
+            type: 'tickets_update',
+            tickets: this.tickets,
+            botStatus: this.getBotStatus(),
+            serverTime: nowIso,
+          });
+
+          if (this.botSseClients.size > 0) {
+            try {
+              const botResult = await this.dispatchBotJob('ticket_action', {
+                action: 'save_panel',
+                panel: sanitizedPanel,
+                updatedBy: `site:${session.email}`,
+              });
+              if (botResult?.ok && botResult?.tickets) {
+                this.tickets = sanitizeTicketsSnapshot(botResult.tickets, null);
+                this.saveToTempCache();
+              }
+            } catch {
+              // Já sincronizado via SSE e cache local
+            }
+          }
+
+          sendJson(res, 200, {
+            ok: true,
+            panel: this.tickets.panel,
+            tickets: this.tickets,
+          });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao salvar configuração de tickets.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/tickets/publish' && req.method === 'POST') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      readJsonBody(req)
+        .then(async (body) => {
+          const nowIso = new Date().toISOString();
+          const rawPanel = body?.panel && typeof body.panel === 'object' ? body.panel : this.tickets?.panel;
+          const sanitizedPanel = sanitizeTicketPanel(
+            {
+              ...rawPanel,
+              updatedAt: nowIso,
+              updatedBy: `site:${session.email}`,
+            },
+            this.tickets?.panel
+          );
+          if (!sanitizedPanel.channelId) {
+            throw Object.assign(
+              new Error('Selecione o canal do Discord onde a mensagem de tickets será publicada.'),
+              { statusCode: 400 }
+            );
+          }
+
+          const botResult = await this.dispatchBotJob('ticket_action', {
+            action: 'publish_panel',
+            panel: sanitizedPanel,
+            updatedBy: `site:${session.email}`,
+            forceNew: Boolean(body?.forceNew),
+          });
+
+          if (!botResult?.ok) {
+            sendJson(res, 400, {
+              ok: false,
+              error: botResult?.error || 'O MidiriBOT não conseguiu publicar o painel de tickets.',
+            });
+            return;
+          }
+
+          if (botResult.tickets) {
+            this.tickets = sanitizeTicketsSnapshot(botResult.tickets, null);
+            this.saveToTempCache();
+          }
+
+          sendJson(res, 200, {
+            ok: true,
+            channelId: botResult.channelId || sanitizedPanel.channelId,
+            channelName: botResult.channelName || null,
+            messageId: botResult.messageId || null,
+            tickets: this.tickets,
+          });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao publicar painel de tickets no Discord.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/tickets/close' && req.method === 'POST') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      readJsonBody(req)
+        .then(async (body) => {
+          const ticketId = String(body?.ticketId || body?.id || '').trim().slice(0, 64);
+          const reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 200) : '';
+          if (!ticketId) {
+            throw Object.assign(new Error('ID do ticket é obrigatório.'), { statusCode: 400 });
+          }
+
+          const botResult = await this.dispatchBotJob('ticket_action', {
+            action: 'close_ticket',
+            ticketId,
+            closedBy: session.name || session.email || 'Administrador',
+            reason: reason || 'Fechado pelo painel administrativo',
+          });
+
+          if (!botResult?.ok) {
+            sendJson(res, 400, {
+              ok: false,
+              error: botResult?.error || 'O MidiriBOT não conseguiu fechar o ticket.',
+            });
+            return;
+          }
+
+          if (botResult.tickets) {
+            this.tickets = sanitizeTicketsSnapshot(botResult.tickets, null);
+            this.saveToTempCache();
+          }
+
+          sendJson(res, 200, {
+            ok: true,
+            ticket: botResult.ticket || null,
+            channelName: botResult.channelName || null,
+            tickets: this.tickets,
+          });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao fechar ticket.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/tickets/reopen' && req.method === 'POST') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      readJsonBody(req)
+        .then(async (body) => {
+          const ticketId = String(body?.ticketId || body?.id || '').trim().slice(0, 64);
+          if (!ticketId) {
+            throw Object.assign(new Error('ID do ticket é obrigatório.'), { statusCode: 400 });
+          }
+
+          const botResult = await this.dispatchBotJob('ticket_action', {
+            action: 'reopen_ticket',
+            ticketId,
+            reopenedBy: session.name || session.email || 'Administrador',
+          });
+
+          if (!botResult?.ok) {
+            sendJson(res, 400, {
+              ok: false,
+              error: botResult?.error || 'O MidiriBOT não conseguiu reabrir o ticket.',
+            });
+            return;
+          }
+
+          if (botResult.tickets) {
+            this.tickets = sanitizeTicketsSnapshot(botResult.tickets, null);
+            this.saveToTempCache();
+          }
+
+          sendJson(res, 200, {
+            ok: true,
+            ticket: botResult.ticket || null,
+            channelName: botResult.channelName || null,
+            tickets: this.tickets,
+          });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao reabrir ticket.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/tickets/delete' && req.method === 'POST') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      readJsonBody(req)
+        .then(async (body) => {
+          const ticketId = String(body?.ticketId || body?.id || '').trim().slice(0, 64);
+          const reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 200) : '';
+          if (!ticketId) {
+            throw Object.assign(new Error('ID do ticket é obrigatório.'), { statusCode: 400 });
+          }
+
+          const botResult = await this.dispatchBotJob('ticket_action', {
+            action: 'delete_ticket',
+            ticketId,
+            deletedBy: session.name || session.email || 'Administrador',
+            reason: reason || 'Excluído pelo painel administrativo',
+          });
+
+          if (!botResult?.ok) {
+            sendJson(res, 400, {
+              ok: false,
+              error: botResult?.error || 'O MidiriBOT não conseguiu excluir o canal do ticket.',
+            });
+            return;
+          }
+
+          if (botResult.tickets) {
+            this.tickets = sanitizeTicketsSnapshot(botResult.tickets, null);
+            this.saveToTempCache();
+          }
+
+          sendJson(res, 200, {
+            ok: true,
+            ticket: botResult.ticket || null,
+            channelDeleted: Boolean(botResult.channelDeleted),
+            tickets: this.tickets,
+          });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao excluir ticket.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/texts' && req.method === 'GET') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+      sendJson(res, 200, { ok: true, botTexts: this.botTexts });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/texts' && req.method === 'POST') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      readJsonBody(req)
+        .then(async (body) => {
+          const key = String(body?.key || '').trim().slice(0, 100);
+          const value = typeof body?.value === 'string' ? body.value : null;
+          if (!key) {
+            throw Object.assign(new Error('Chave do texto é obrigatória.'), { statusCode: 400 });
+          }
+          const updatedBy = `site:${session.email}`;
+
+          if (this.botSseClients.size > 0) {
+            const botResult = await this.dispatchBotJob('text_action', {
+              action: 'set',
+              key,
+              value,
+              updatedBy,
+            });
+            if (!botResult?.ok) {
+              sendJson(res, 400, {
+                ok: false,
+                error: botResult?.error || 'O MidiriBOT não conseguiu atualizar este texto.',
+              });
+              return;
+            }
+            if (botResult.botTexts) {
+              this.botTexts = sanitizeBotTextsState(botResult.botTexts, {});
+              this.saveToTempCache();
+            }
+            sendJson(res, 200, {
+              ok: true,
+              item: botResult.item || null,
+              botTexts: this.botTexts,
+            });
+            return;
+          }
+
+          // Fallback offline: salva override LWW para sincronizar assim que o bot reconectar
+          const nowIso = new Date().toISOString();
+          const cleaned = value && value.trim() ? value.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim().slice(0, 4000) : null;
+          const nextOverrides = {
+            ...(this.botTexts?.overrides || {}),
+            [key]: {
+              value: cleaned,
+              baseDefaultHash: '',
+              updatedAt: nowIso,
+              updatedBy,
+            },
+          };
+          this.botTexts = sanitizeBotTextsState(
+            { ...(this.botTexts || {}), overrides: nextOverrides },
+            nextOverrides
+          );
+          this.saveToTempCache();
+          this.broadcastToAdminSse({
+            type: 'bot_texts_update',
+            botTexts: this.botTexts,
+            botStatus: this.getBotStatus(),
+            serverTime: nowIso,
+          });
+          sendJson(res, 200, { ok: true, botTexts: this.botTexts });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao salvar texto do bot.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/texts/reset' && req.method === 'POST') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      readJsonBody(req)
+        .then(async (body) => {
+          const key = String(body?.key || '').trim().slice(0, 100);
+          if (!key) {
+            throw Object.assign(new Error('Chave do texto é obrigatória.'), { statusCode: 400 });
+          }
+          const updatedBy = `site:${session.email}`;
+
+          if (this.botSseClients.size > 0) {
+            const botResult = await this.dispatchBotJob('text_action', {
+              action: 'reset',
+              key,
+              updatedBy,
+            });
+            if (!botResult?.ok) {
+              sendJson(res, 400, {
+                ok: false,
+                error: botResult?.error || 'O MidiriBOT não conseguiu restaurar este texto.',
+              });
+              return;
+            }
+            if (botResult.botTexts) {
+              this.botTexts = sanitizeBotTextsState(botResult.botTexts, {});
+              this.saveToTempCache();
+            }
+            sendJson(res, 200, {
+              ok: true,
+              item: botResult.item || null,
+              botTexts: this.botTexts,
+            });
+            return;
+          }
+
+          const nowIso = new Date().toISOString();
+          const nextOverrides = {
+            ...(this.botTexts?.overrides || {}),
+            [key]: {
+              value: null,
+              baseDefaultHash: '',
+              updatedAt: nowIso,
+              updatedBy,
+            },
+          };
+          this.botTexts = sanitizeBotTextsState(
+            { ...(this.botTexts || {}), overrides: nextOverrides },
+            nextOverrides
+          );
+          this.saveToTempCache();
+          this.broadcastToAdminSse({
+            type: 'bot_texts_update',
+            botTexts: this.botTexts,
+            botStatus: this.getBotStatus(),
+            serverTime: nowIso,
+          });
+          sendJson(res, 200, { ok: true, botTexts: this.botTexts });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao restaurar texto do bot.',
           });
         });
       return true;

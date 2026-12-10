@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
+import BotTextsManager from './BotTextsManager.jsx';
 import ChannelSearchSelect from './ChannelSearchSelect.jsx';
 import DiscordFormattingHints, { renderDiscordPreviewText } from './DiscordFormattingHints.jsx';
 import EmbedBuilder from './EmbedBuilder.jsx';
 import QuizManager from './QuizManager.jsx';
+import TicketsManager from './TicketsManager.jsx';
 
 const WELCOME_PREVIEW_IMAGE_URL = 'https://i.imgur.com/nGzBCtQ.png';
 
@@ -193,10 +195,24 @@ export default function AdminPanel({
   const [fields, setFields] = useState({});
   const [botStatus, setBotStatus] = useState(null);
   const [channels, setChannels] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [roles, setRoles] = useState([]);
   const [embeds, setEmbeds] = useState([]);
   const [webhooks, setWebhooks] = useState([]);
   const [quizQuestions, setQuizQuestions] = useState([]);
-  const [abaAdminAtiva, setAbaAdminAtiva] = useState('modulos'); // 'modulos' | 'parametros' | 'embeds' | 'quiz' | 'punicoes'
+  const [ticketsData, setTicketsData] = useState({
+    updatedAt: null,
+    panel: null,
+    open: [],
+    closed: [],
+    deleted: [],
+  });
+  const [botTexts, setBotTexts] = useState({
+    catalogVersion: null,
+    items: [],
+    overrides: {},
+  });
+  const [abaAdminAtiva, setAbaAdminAtiva] = useState('modulos'); // 'modulos' | 'parametros' | 'embeds' | 'quiz' | 'tickets' | 'textos' | 'punicoes'
   const [enviandoTesteBoasVindas, setEnviandoTesteBoasVindas] = useState(false);
   const [punishments, setPunishments] = useState({
     updatedAt: null,
@@ -251,6 +267,8 @@ export default function AdminPanel({
             setFields(nextFields);
             setBotStatus(cfgData.botStatus || null);
             setChannels(Array.isArray(cfgData.channels) ? cfgData.channels : []);
+            setCategories(Array.isArray(cfgData.categories) ? cfgData.categories : []);
+            setRoles(Array.isArray(cfgData.roles) ? cfgData.roles : []);
             if (Array.isArray(cfgData.embeds)) {
               setEmbeds(cfgData.embeds);
             }
@@ -259,6 +277,12 @@ export default function AdminPanel({
             }
             if (Array.isArray(cfgData.quizQuestions)) {
               setQuizQuestions(cfgData.quizQuestions);
+            }
+            if (cfgData.tickets && typeof cfgData.tickets === 'object') {
+              setTicketsData(cfgData.tickets);
+            }
+            if (cfgData.botTexts && typeof cfgData.botTexts === 'object') {
+              setBotTexts(cfgData.botTexts);
             }
             if (cfgData.punishments && typeof cfgData.punishments === 'object') {
               setPunishments(cfgData.punishments);
@@ -293,6 +317,12 @@ export default function AdminPanel({
           if (Array.isArray(payload.channels)) {
             setChannels(payload.channels);
           }
+          if (Array.isArray(payload.categories)) {
+            setCategories(payload.categories);
+          }
+          if (Array.isArray(payload.roles)) {
+            setRoles(payload.roles);
+          }
           if (Array.isArray(payload.embeds)) {
             setEmbeds(payload.embeds);
           }
@@ -301,6 +331,12 @@ export default function AdminPanel({
           }
           if (Array.isArray(payload.quizQuestions)) {
             setQuizQuestions(payload.quizQuestions);
+          }
+          if (payload.tickets && typeof payload.tickets === 'object') {
+            setTicketsData(payload.tickets);
+          }
+          if (payload.botTexts && typeof payload.botTexts === 'object') {
+            setBotTexts(payload.botTexts);
           }
           if (payload.punishments && typeof payload.punishments === 'object') {
             setPunishments(payload.punishments);
@@ -792,6 +828,17 @@ export default function AdminPanel({
             badge: String(quizQuestions.length),
           },
           {
+            id: 'tickets',
+            label: 'Tickets',
+            badge: String(Array.isArray(ticketsData?.open) ? ticketsData.open.length : 0),
+            alerta: Array.isArray(ticketsData?.open) && ticketsData.open.length > 0,
+          },
+          {
+            id: 'textos',
+            label: 'Textos do Bot',
+            badge: String(Array.isArray(botTexts?.items) ? botTexts.items.length : 0),
+          },
+          {
             id: 'punicoes',
             label: 'Jogadores Punidos',
             badge: String(punicoesAtivas.length),
@@ -1123,6 +1170,27 @@ export default function AdminPanel({
         questions={quizQuestions}
         botConnected={Boolean(statusBotAtual?.sseConnected)}
         onQuestionsChange={setQuizQuestions}
+      />
+      )}
+
+      {/* Seção 5: Sistema de Tickets */}
+      {abaAdminAtiva === 'tickets' && (
+      <TicketsManager
+        ticketsData={ticketsData}
+        channels={channels}
+        categories={categories}
+        roles={roles}
+        botConnected={Boolean(statusBotAtual?.sseConnected)}
+        onTicketsChange={setTicketsData}
+      />
+      )}
+
+      {/* Seção 6: Editor Dinâmico de Textos do Bot */}
+      {abaAdminAtiva === 'textos' && (
+      <BotTextsManager
+        botTexts={botTexts}
+        botConnected={Boolean(statusBotAtual?.sseConnected)}
+        onBotTextsChange={setBotTexts}
       />
       )}
 

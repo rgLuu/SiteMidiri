@@ -3137,6 +3137,373 @@ body {
 }
 
 /* =========================================
+   SISTEMA DE TICKETS (/ADMIN)
+========================================= */
+.tickets-lista-secao {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tickets-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ticket-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--bg-superficie-alt);
+  border: 1px solid var(--borda);
+  border-left-width: 4px;
+  transition: border-color 0.18s ease;
+}
+
+.ticket-card.nivel-critico {
+  border-left-color: #ef4444;
+}
+
+.ticket-card.nivel-alerta {
+  border-left-color: #f59e0b;
+}
+
+.ticket-card.nivel-recente {
+  border-left-color: #22c55e;
+}
+
+.ticket-card.ticket-fechado {
+  border-left-color: var(--borda);
+  opacity: 0.88;
+}
+
+.ticket-card-topo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ticket-card-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ticket-inatividade-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.ticket-inatividade-pill.nivel-critico {
+  background: rgba(239, 68, 68, 0.18);
+  border: 1px solid rgba(239, 68, 68, 0.42);
+  color: #f87171;
+}
+
+.app-wrapper.tema-claro .ticket-inatividade-pill.nivel-critico {
+  color: #b91c1c;
+}
+
+.ticket-inatividade-pill.nivel-alerta {
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  color: #fbbf24;
+}
+
+.app-wrapper.tema-claro .ticket-inatividade-pill.nivel-alerta {
+  color: #b45309;
+}
+
+.ticket-inatividade-pill.nivel-recente {
+  background: rgba(34, 197, 94, 0.16);
+  border: 1px solid rgba(34, 197, 94, 0.36);
+  color: #4ade80;
+}
+
+.app-wrapper.tema-claro .ticket-inatividade-pill.nivel-recente {
+  color: #15803d;
+}
+
+.ticket-card-detalhes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ticket-ultima-msg {
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--texto-principal);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.ticket-ultima-msg span {
+  color: var(--texto-mutado);
+  font-weight: 600;
+}
+
+.ticket-card-acoes {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 8px;
+  border-top: 1px solid var(--borda);
+}
+
+.ticket-opcoes-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ticket-opcao-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px;
+  border-radius: 12px;
+  background: var(--bg-chat-box);
+  border: 1px solid var(--borda);
+}
+
+.ticket-roles-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  max-height: 150px;
+  overflow-y: auto;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--bg-chat-box);
+  border: 1px solid var(--borda);
+}
+
+.ticket-role-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--borda);
+  background: var(--bg-superficie-alt);
+  color: var(--texto-secundario);
+  font-family: inherit;
+  font-size: 0.77rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.ticket-role-chip.selecionado {
+  background: var(--roxo-suave);
+  border-color: var(--roxo-brilho);
+  color: var(--texto-principal);
+}
+
+.ticket-role-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.discord-preview-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: 48px;
+  margin-top: 8px;
+}
+
+.discord-preview-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 4px;
+  background: #5865f2;
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.discord-preview-select-wrap {
+  margin-left: 48px;
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.discord-preview-select-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  border-radius: 6px;
+  background: #1e1f22;
+  border: 1px solid #141517;
+  color: #b5bac1;
+  font-size: 0.82rem;
+}
+
+.discord-preview-select-menu {
+  display: flex;
+  flex-direction: column;
+  border-radius: 6px;
+  background: #2b2d31;
+  border: 1px solid #1e1f22;
+  overflow: hidden;
+}
+
+.discord-preview-select-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 0.8rem;
+  color: #f2f3f5;
+}
+
+.discord-preview-select-item:last-child {
+  border-bottom: none;
+}
+
+.discord-preview-select-item span {
+  font-size: 0.74rem;
+  color: #b5bac1;
+}
+
+.discord-preview-cat-hint {
+  font-size: 0.69rem;
+  color: #c084fc;
+}
+
+/* =========================================
+   EDITOR DINÂMICO DE TEXTOS DO BOT
+========================================= */
+.bot-texts-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bot-text-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 15px 16px;
+  border-radius: 14px;
+  background: var(--bg-superficie-alt);
+  border: 1px solid var(--borda);
+}
+
+.bot-text-card.personalizado {
+  border-color: var(--borda-roxa);
+}
+
+.bot-text-topo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bot-text-titulo-bloco {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bot-text-titulo-bloco h3 {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--texto-principal);
+}
+
+.bot-text-key {
+  font-family: 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace;
+  font-size: 0.72rem;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--bg-chat-box);
+  border: 1px solid var(--borda);
+  color: var(--texto-mutado);
+}
+
+.bot-text-placeholders {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.76rem;
+  color: var(--texto-secundario);
+}
+
+.bot-text-ph-btn {
+  border: 1px solid var(--borda-roxa);
+  background: var(--roxo-suave);
+  color: var(--roxo-brilho);
+  font-family: 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: transform 0.14s ease, background 0.15s ease;
+}
+
+.bot-text-ph-btn:hover {
+  transform: translateY(-1px);
+  background: rgba(147, 51, 234, 0.34);
+}
+
+.bot-text-rodape {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.bot-text-contador {
+  font-size: 0.75rem;
+  color: var(--texto-mutado);
+}
+
+.bot-text-default-preview {
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: var(--bg-chat-box);
+  border: 1px dashed var(--borda);
+  font-size: 0.76rem;
+  color: var(--texto-secundario);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bot-text-default-preview pre {
+  margin: 0;
+  font-family: inherit;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--texto-mutado);
+}
+
+/* =========================================
    FOOTER COM REDES SOCIAIS
 ========================================= */
 .site-footer {
@@ -3212,8 +3579,14 @@ body {
   .admin-welcome-split,
   .webhook-presets-grid,
   .webhook-create-layout,
-  .quiz-editor-meta-grid {
+  .quiz-editor-meta-grid,
+  .tickets-cards-grid {
     grid-template-columns: 1fr;
+  }
+
+  .discord-preview-buttons,
+  .discord-preview-select-wrap {
+    margin-left: 0;
   }
 
   .embed-preview-sticky {

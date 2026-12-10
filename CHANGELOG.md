@@ -2,6 +2,12 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.13] - 2026-12-10
+- Novo módulo completo de **Tickets** no painel `/admin` (`TicketsManager`): configure a mensagem de abertura (Dropdown ou Botões), cargos da equipe, categorias do Discord por opção com pré-visualização ao vivo, acompanhe os tickets **Abertos** ordenados pelos inativos há mais tempo, e gerencie **Fechados (Canal Ativo)** (com **Reabrir** e **Excluir Canal**) e **Excluídos (Histórico)**.
+- Novo módulo dinâmico **Textos do Bot** (`BotTextsManager`) sincronizado automaticamente com o catálogo do **MidiriBOT**, permitindo editar textos de comandos e eventos, restaurar padrões e detectar quando o bot atualiza textos padrão.
+- Novo campo **Canal Anti-Contas Hackeadas (Louis)** em **Canais e Parâmetros**, sincronizado em tempo real com `/louischannel configurar` no Discord.
+- Sincronização de categorias e cargos do Discord e adição do módulo **Tickets** à lista de ativação/desativação em ordem alfabética.
+
 ## [v0.12.2] - 2026-12-09
 - Mensagens de erro e status na tela administrativa ajustadas para não expor detalhes internos ou nomes de variáveis de ambiente.
 
