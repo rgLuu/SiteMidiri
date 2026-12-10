@@ -570,7 +570,7 @@ function App() {
   // RENDERIZAÇÃO (O Visual)
   // ==========================================
   return (
-    <div className={`app-wrapper ${temaClaro ? 'tema-claro' : ''}`}>
+    <div className={`app-wrapper ${temaClaro ? 'tema-claro' : ''} ${!rotaAdmin ? 'rota-home' : ''}`}>
       {/* Abertura breve com o livro -> logo Midiri SMP -> revela o site */}
       {!rotaAdmin && introFase !== 'done' && (
         <div
@@ -811,7 +811,6 @@ function App() {
               <iframe
                 src={`https://discord.com/widget?id=1126918817201786890&theme=${temaClaro ? 'light' : 'dark'}`}
                 width="100%"
-                height="410"
                 allowTransparency="true"
                 frameBorder="0"
                 sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts"

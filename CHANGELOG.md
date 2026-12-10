@@ -2,6 +2,10 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.13.4] - 2026-12-10
+- Caixas, cards e painéis do site e do `/admin` padronizados com cantos retos levemente arredondados (`4px`), assim como os botões.
+- Chat do servidor e widget do Discord agora preenchem a altura da tela no desktop, com o botão **Jogue aqui!** fixo ao final.
+
 ## [v0.13.3] - 2026-12-10
 - Removidas as caixas arredondadas dos botões de tema claro/escuro e **Links relacionados** (mantendo apenas o ícone e o texto) e retirado o botão de ocultar interface para visualizar o plano de fundo.
 - Reduzida a altura do rodapé (`site-footer`) para acompanhar o tamanho dos ícones sociais.
