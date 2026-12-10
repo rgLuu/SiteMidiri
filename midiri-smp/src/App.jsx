@@ -44,25 +44,6 @@ function IconeLua() {
   );
 }
 
-function IconeOlho() {
-  return (
-    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-      <circle cx="12" cy="12" r="3" />
-    </svg>
-  );
-}
-
-function IconeOlhoFechado() {
-  return (
-    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
-      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
-      <line x1="1" y1="1" x2="23" y2="23" />
-    </svg>
-  );
-}
-
 function IconeLinks() {
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -202,7 +183,6 @@ function App() {
   // ==========================================
   const [temaClaro, setTemaClaro] = useState(false);
   const [drawerAberto, setDrawerAberto] = useState(false);
-  const [uiOculta, setUiOculta] = useState(false);
   const [mostrarBotaoNovas, setMostrarBotaoNovas] = useState(false);
   const [rotaAdmin, setRotaAdmin] = useState(() => obterEstadoUrl().isAdminRoute);
   const [erroOAuth, setErroOAuth] = useState(() => obterEstadoUrl().erroOAuth);
@@ -471,19 +451,18 @@ function App() {
   }, [mensagens]);
 
   // ==========================================
-  // EFEITO 3: Tecla Escape fecha drawer ou restaura menus
+  // EFEITO 3: Tecla Escape fecha drawer
   // ==========================================
   useEffect(() => {
-    if (!drawerAberto && !uiOculta) return undefined;
+    if (!drawerAberto) return undefined;
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
-        if (drawerAberto) setDrawerAberto(false);
-        if (uiOculta) setUiOculta(false);
+        setDrawerAberto(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [drawerAberto, uiOculta]);
+  }, [drawerAberto]);
 
   const rolarParaFinal = () => {
     const el = chatBoxRef.current;
@@ -493,14 +472,8 @@ function App() {
     setMostrarBotaoNovas(false);
   };
 
-  const alternarModoMapa = () => {
-    setDrawerAberto(false);
-    setUiOculta((prev) => !prev);
-  };
-
   const navegarPara = (caminho) => {
     setDrawerAberto(false);
-    setUiOculta(false);
     if (window.location.pathname + window.location.search !== caminho) {
       window.history.pushState({}, '', caminho);
     }
@@ -597,7 +570,7 @@ function App() {
   // RENDERIZAÇÃO (O Visual)
   // ==========================================
   return (
-    <div className={`app-wrapper ${temaClaro ? 'tema-claro' : ''} ${uiOculta ? 'ui-oculta' : ''}`}>
+    <div className={`app-wrapper ${temaClaro ? 'tema-claro' : ''}`}>
       {/* Abertura breve com o livro -> logo Midiri SMP -> revela o site */}
       {!rotaAdmin && introFase !== 'done' && (
         <div
@@ -621,22 +594,8 @@ function App() {
         </div>
       )}
 
-      {/* Fundo com o mapa de Midiri (fica 100% visível ao ocultar menus) */}
-      <div className={`mapa-fundo ${uiOculta ? 'modo-mapa' : ''}`} aria-hidden="true" />
-
-      {/* Botão flutuante para restaurar os menus quando estiver vendo o mapa */}
-      {uiOculta && (
-        <button
-          type="button"
-          className="btn-mostrar-menus"
-          onClick={alternarModoMapa}
-          aria-label="Mostrar menus novamente"
-          title="Mostrar menus (Esc)"
-        >
-          <IconeOlhoFechado />
-          <span>Mostrar menus</span>
-        </button>
-      )}
+      {/* Fundo com o mapa de Midiri */}
+      <div className="mapa-fundo" aria-hidden="true" />
 
       <header className="site-header">
         <div className="header-interno">
@@ -650,16 +609,6 @@ function App() {
               title={temaClaro ? 'Tema Claro (clique para Escuro)' : 'Tema Escuro (clique para Claro)'}
             >
               {temaClaro ? <IconeSol /> : <IconeLua />}
-            </button>
-
-            <button
-              type="button"
-              className="btn-icone-header"
-              onClick={alternarModoMapa}
-              aria-label="Ocultar menus para ver o mapa de fundo"
-              title="Ocultar menus e ver o fundo"
-            >
-              <IconeOlho />
             </button>
           </div>
 

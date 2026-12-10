@@ -2,6 +2,12 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.13.3] - 2026-12-10
+- Removidas as caixas arredondadas dos botões de tema claro/escuro e **Links relacionados** (mantendo apenas o ícone e o texto) e retirado o botão de ocultar interface para visualizar o plano de fundo.
+- Reduzida a altura do rodapé (`site-footer`) para acompanhar o tamanho dos ícones sociais.
+- Padronizados os botões do painel lateral (**Links relacionados**, fechar e **Admin**) e demais botões do site para cantos retos levemente arredondados (`4px`).
+- Removidos brilhos/sombras neon dos botões roxos em todo o site, mantendo efeito de hover limpo.
+
 ## [v0.13.2] - 2026-12-10
 - Adicionadas dicas de formatação Markdown e menções do Discord abaixo dos campos de mensagem do painel e da mensagem inicial de cada opção de ticket em `/admin`.
 

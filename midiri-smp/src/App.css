@@ -27,6 +27,7 @@
   --sombra-card: 0 10px 30px rgba(0, 0, 0, 0.45);
   --mapa-opacidade: 0.09;
   --mapa-filtro: grayscale(35%) contrast(1.05);
+  --raio-botao: 4px;
 
   --largura-max: min(1320px, 94vw);
 }
@@ -88,7 +89,7 @@ body {
   isolation: isolate;
 }
 
-/* Fundo com o mapa de Midiri (mantém proporção e blur suave ao ocultar menus) */
+/* Fundo com o mapa de Midiri */
 .mapa-fundo {
   position: fixed;
   inset: 0;
@@ -104,53 +105,11 @@ body {
   transition: opacity 0.4s ease, filter 0.4s ease;
 }
 
-.mapa-fundo.modo-mapa {
-  opacity: 0.48;
-  filter: blur(1.5px) grayscale(18%);
-}
-
 .conteudo-principal,
 .site-footer {
   position: relative;
   z-index: 1;
   transition: opacity 0.32s ease, transform 0.32s ease;
-}
-
-/* Estado quando o usuário oculta os menus para apreciar o fundo */
-.app-wrapper.ui-oculta .site-header,
-.app-wrapper.ui-oculta .conteudo-principal,
-.app-wrapper.ui-oculta .site-footer {
-  opacity: 0;
-  pointer-events: none;
-  transform: scale(0.985);
-}
-
-.btn-mostrar-menus {
-  position: fixed;
-  top: 16px;
-  left: 16px;
-  z-index: 60;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 16px;
-  border-radius: 12px;
-  border: 1px solid var(--borda-roxa);
-  background: var(--bg-header);
-  color: var(--texto-principal);
-  font-size: 0.86rem;
-  font-weight: 700;
-  cursor: pointer;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-  transition: background 0.2s, color 0.2s, transform 0.18s;
-}
-
-.btn-mostrar-menus:hover {
-  background: var(--roxo);
-  color: #ffffff;
-  transform: translateY(-1px);
 }
 
 /* =========================================
@@ -188,25 +147,22 @@ body {
 }
 
 .btn-icone-header {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  border: 1px solid var(--borda-forte);
-  background: var(--bg-pill);
+  padding: 6px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
   color: var(--texto-principal);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: border-color 0.2s, background 0.2s, color 0.2s, transform 0.18s;
+  transition: color 0.18s ease, opacity 0.18s ease;
 }
 
 .btn-icone-header:hover {
-  border-color: var(--borda-roxa);
-  background: var(--bg-pill-hover);
+  background: transparent;
   color: var(--roxo-brilho);
-  transform: translateY(-1px);
 }
 
 .logo-container {
@@ -249,23 +205,21 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--borda-forte);
-  background: var(--bg-pill);
+  padding: 6px 2px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
   color: var(--texto-principal);
   font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: border-color 0.2s, background 0.2s, color 0.2s, transform 0.18s;
+  transition: color 0.18s ease, opacity 0.18s ease;
 }
 
 .btn-links-header:hover {
-  border-color: var(--borda-roxa);
-  background: var(--bg-pill-hover);
+  background: transparent;
   color: var(--roxo-brilho);
-  transform: translateY(-1px);
 }
 
 /* =========================================
@@ -544,20 +498,20 @@ body {
   bottom: 14px;
   right: 18px;
   padding: 7px 14px;
-  border-radius: 999px;
+  border-radius: var(--raio-botao);
   border: 1px solid var(--borda-roxa);
   background: var(--roxo);
   color: #ffffff;
   font-size: 0.78rem;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
-  transition: transform 0.15s ease, filter 0.15s ease;
+  box-shadow: none;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .btn-novas-mensagens:hover {
-  transform: translateY(-1px);
-  filter: brightness(1.1);
+  background: var(--roxo-claro);
+  border-color: var(--roxo-brilho);
 }
 
 .mensagem-linha {
@@ -679,22 +633,22 @@ body {
   justify-content: center;
   gap: 8px;
   text-align: center;
-  background: linear-gradient(135deg, var(--roxo), var(--roxo-claro));
-  border: 1px solid transparent;
+  background: var(--roxo);
+  border: 1px solid var(--borda-roxa);
   color: #ffffff;
-  padding: 14px 16px;
-  border-radius: 12px;
+  padding: 13px 16px;
+  border-radius: var(--raio-botao);
   text-decoration: none;
   font-weight: 700;
   font-size: 0.95rem;
-  box-shadow: 0 6px 20px rgba(147, 51, 234, 0.35);
-  transition: filter 0.2s, transform 0.18s, box-shadow 0.2s;
+  box-shadow: none;
+  transition: background 0.18s ease, border-color 0.18s ease;
 }
 
 .btn-discord:hover {
-  filter: brightness(1.08);
-  box-shadow: 0 8px 24px rgba(168, 85, 247, 0.45);
-  transform: translateY(-1px);
+  background: var(--roxo-claro);
+  border-color: var(--roxo-brilho);
+  box-shadow: none;
 }
 
 /* =========================================
@@ -757,7 +711,7 @@ body {
 .btn-fechar-drawer {
   width: 34px;
   height: 34px;
-  border-radius: 9px;
+  border-radius: var(--raio-botao);
   border: 1px solid var(--borda-forte);
   background: var(--bg-pill);
   color: var(--texto-principal);
@@ -787,18 +741,17 @@ body {
   justify-content: space-between;
   gap: 12px;
   padding: 14px 16px;
-  border-radius: 12px;
+  border-radius: var(--raio-botao);
   background: var(--bg-superficie-alt);
   border: 1px solid var(--borda);
   color: var(--texto-principal);
   text-decoration: none;
-  transition: border-color 0.2s, background 0.2s, transform 0.18s;
+  transition: border-color 0.2s, background 0.2s;
 }
 
 .drawer-link-card:hover {
   border-color: var(--borda-roxa);
   background: var(--roxo-suave);
-  transform: translateX(-3px);
 }
 
 .drawer-link-texto {
@@ -833,7 +786,7 @@ body {
 .drawer-btn-admin {
   width: 100%;
   padding: 12px 16px;
-  border-radius: 12px;
+  border-radius: var(--raio-botao);
   border: 1px solid var(--borda-forte);
   background: var(--bg-superficie-alt);
   color: var(--texto-principal);
@@ -842,14 +795,13 @@ body {
   font-weight: 700;
   text-align: center;
   cursor: pointer;
-  transition: border-color 0.2s, background 0.2s, color 0.2s, transform 0.18s;
+  transition: border-color 0.2s, background 0.2s, color 0.2s;
 }
 
 .drawer-btn-admin:hover {
   border-color: var(--borda-roxa);
   background: var(--roxo-suave);
   color: var(--roxo-brilho);
-  transform: translateY(-1px);
 }
 
 /* =========================================
@@ -938,27 +890,27 @@ body {
   justify-content: center;
   gap: 10px;
   padding: 12px 18px;
-  border-radius: 12px;
-  border: 1px solid transparent;
-  background: linear-gradient(135deg, var(--roxo), var(--roxo-claro));
+  border-radius: var(--raio-botao);
+  border: 1px solid var(--borda-roxa);
+  background: var(--roxo);
   color: #ffffff;
   font-family: inherit;
   font-size: 0.94rem;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 6px 20px rgba(147, 51, 234, 0.35);
-  transition: filter 0.2s, transform 0.18s, box-shadow 0.2s;
+  box-shadow: none;
+  transition: background 0.18s ease, border-color 0.18s ease;
 }
 
 .btn-google-oauth:hover {
-  filter: brightness(1.08);
-  box-shadow: 0 8px 24px rgba(168, 85, 247, 0.45);
-  transform: translateY(-1px);
+  background: var(--roxo-claro);
+  border-color: var(--roxo-brilho);
+  box-shadow: none;
 }
 
 .btn-admin-secundario {
   padding: 10px 16px;
-  border-radius: 11px;
+  border-radius: var(--raio-botao);
   border: 1px solid var(--borda-forte);
   background: var(--bg-pill);
   color: var(--texto-principal);
@@ -966,19 +918,18 @@ body {
   font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
-  transition: border-color 0.2s, background 0.2s, color 0.2s, transform 0.18s;
+  transition: border-color 0.2s, background 0.2s, color 0.2s;
 }
 
 .btn-admin-secundario:hover {
   border-color: var(--borda-roxa);
   background: var(--bg-pill-hover);
   color: var(--roxo-brilho);
-  transform: translateY(-1px);
 }
 
 .btn-admin-sair {
   padding: 10px 16px;
-  border-radius: 11px;
+  border-radius: var(--raio-botao);
   border: 1px solid rgba(239, 68, 68, 0.35);
   background: rgba(239, 68, 68, 0.12);
   color: #fca5a5;
@@ -986,7 +937,7 @@ body {
   font-size: 0.88rem;
   font-weight: 700;
   cursor: pointer;
-  transition: background 0.2s, border-color 0.2s, transform 0.18s;
+  transition: background 0.2s, border-color 0.2s;
 }
 
 .app-wrapper.tema-claro .btn-admin-sair {
@@ -996,7 +947,6 @@ body {
 .btn-admin-sair:hover:not(:disabled) {
   background: rgba(239, 68, 68, 0.22);
   border-color: rgba(239, 68, 68, 0.55);
-  transform: translateY(-1px);
 }
 
 .btn-admin-sair:disabled {
@@ -1378,21 +1328,21 @@ body {
 
 .btn-admin-salvar {
   padding: 10px 18px;
-  border-radius: 11px;
-  border: 1px solid transparent;
-  background: linear-gradient(135deg, var(--roxo), var(--roxo-claro));
+  border-radius: var(--raio-botao);
+  border: 1px solid var(--borda-roxa);
+  background: var(--roxo);
   color: #ffffff;
   font-family: inherit;
   font-size: 0.88rem;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 5px 16px rgba(147, 51, 234, 0.3);
-  transition: filter 0.2s, transform 0.18s, opacity 0.2s;
+  box-shadow: none;
+  transition: background 0.18s ease, border-color 0.18s ease, opacity 0.2s;
 }
 
 .btn-admin-salvar:hover:not(:disabled) {
-  filter: brightness(1.08);
-  transform: translateY(-1px);
+  background: var(--roxo-claro);
+  border-color: var(--roxo-brilho);
 }
 
 .btn-admin-salvar:disabled {
@@ -1454,19 +1404,19 @@ body {
   margin-top: 4px;
   width: 100%;
   padding: 9px 12px;
-  border-radius: 9px;
+  border-radius: var(--raio-botao);
   border: 1px solid var(--borda-forte);
   background: var(--bg-superficie-alt);
   color: var(--texto-principal);
   font-family: inherit;
   font-size: 0.88rem;
   outline: none;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: border-color 0.2s ease;
 }
 
 .admin-input:focus {
   border-color: var(--roxo-claro);
-  box-shadow: 0 0 0 3px var(--roxo-suave);
+  box-shadow: none;
 }
 
 .admin-input option {
@@ -1641,7 +1591,7 @@ body {
 
 .admin-tab-btn {
   padding: 8px 14px;
-  border-radius: 9px;
+  border-radius: var(--raio-botao);
   border: 1px solid transparent;
   background: transparent;
   color: var(--texto-secundario);
@@ -1679,7 +1629,7 @@ body {
 
 .admin-filtro-pill {
   padding: 6px 12px;
-  border-radius: 999px;
+  border-radius: var(--raio-botao);
   border: 1px solid var(--borda-forte);
   background: var(--bg-pill);
   color: var(--texto-secundario);
@@ -1869,19 +1819,18 @@ body {
   align-items: center;
   gap: 10px;
   padding: 9px 14px;
-  border-radius: 12px;
+  border-radius: var(--raio-botao);
   border: 1px solid var(--borda);
   background: var(--bg-chat-box);
   color: var(--texto-principal);
   font-family: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.2s, background 0.2s, transform 0.16s;
+  transition: border-color 0.2s, background 0.2s;
 }
 
 .embed-salvo-chip:hover {
   border-color: var(--borda-roxa);
-  transform: translateY(-1px);
 }
 
 .embed-salvo-chip.selecionado {
@@ -2074,7 +2023,7 @@ body {
 .btn-field-mini {
   width: 28px;
   height: 28px;
-  border-radius: 7px;
+  border-radius: var(--raio-botao);
   border: 1px solid var(--borda-forte);
   background: var(--bg-pill);
   color: var(--texto-principal);
@@ -2857,7 +2806,7 @@ body {
   justify-content: center;
   gap: 8px;
   padding: 10px 16px;
-  border-radius: 12px;
+  border-radius: var(--raio-botao);
   border: 1px solid var(--borda);
   background: var(--bg-superficie-alt);
   color: var(--texto-secundario);
@@ -2865,20 +2814,19 @@ body {
   font-size: 0.88rem;
   font-weight: 700;
   cursor: pointer;
-  transition: transform 0.16s ease, border-color 0.18s ease, background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  transition: border-color 0.18s ease, background 0.18s ease, color 0.18s ease;
 }
 
 .admin-nav-modulo-btn:hover {
   border-color: var(--borda-roxa);
   color: var(--texto-principal);
-  transform: translateY(-1px);
 }
 
 .admin-nav-modulo-btn.ativo {
-  background: linear-gradient(135deg, rgba(147, 51, 234, 0.34), rgba(168, 85, 247, 0.22));
-  border-color: var(--roxo-brilho);
+  background: var(--roxo-suave);
+  border-color: var(--roxo-claro);
   color: var(--texto-principal);
-  box-shadow: 0 6px 20px rgba(147, 51, 234, 0.24);
+  box-shadow: none;
 }
 
 .admin-nav-badge {
@@ -3375,7 +3323,7 @@ body {
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: var(--raio-botao);
   border: 1px solid var(--borda);
   background: var(--bg-superficie-alt);
   color: var(--texto-secundario);
@@ -3553,13 +3501,12 @@ body {
   font-size: 0.74rem;
   font-weight: 700;
   padding: 2px 8px;
-  border-radius: 7px;
+  border-radius: var(--raio-botao);
   cursor: pointer;
-  transition: transform 0.14s ease, background 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .bot-text-ph-btn:hover {
-  transform: translateY(-1px);
   background: rgba(147, 51, 234, 0.34);
 }
 
@@ -3604,7 +3551,7 @@ body {
   background: var(--bg-header);
   border-top: 1px solid var(--borda);
   backdrop-filter: blur(12px);
-  padding: 16px clamp(12px, 2vw, 24px);
+  padding: 6px clamp(12px, 2vw, 24px);
 }
 
 .footer-interno {
@@ -3621,20 +3568,20 @@ body {
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 20px;
+  gap: 16px;
 }
 
 .footer-rede-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 6px;
+  padding: 3px;
   border: none;
   background: transparent;
   color: #ffffff;
   text-decoration: none;
-  opacity: 0.9;
-  transition: opacity 0.2s ease, transform 0.18s ease;
+  opacity: 0.88;
+  transition: opacity 0.2s ease, color 0.18s ease;
 }
 
 .app-wrapper.tema-claro .footer-rede-link {
@@ -3643,7 +3590,6 @@ body {
 
 .footer-rede-link:hover {
   opacity: 1;
-  transform: translateY(-2px) scale(1.08);
 }
 
 /* =========================================
@@ -3709,7 +3655,7 @@ body {
   }
 
   .btn-links-header {
-    padding: 8px 10px;
+    padding: 6px 2px;
   }
 }
 
@@ -3724,8 +3670,7 @@ body {
   }
 
   .btn-icone-header {
-    width: 34px;
-    height: 34px;
+    padding: 4px;
   }
 
   .logo-container {
@@ -3750,12 +3695,5 @@ body {
   .horario-msg {
     width: 30px;
     font-size: 0.64rem;
-  }
-
-  .btn-mostrar-menus {
-    top: 12px;
-    left: 12px;
-    padding: 8px 13px;
-    font-size: 0.8rem;
   }
 }
