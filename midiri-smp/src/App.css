@@ -135,10 +135,6 @@ body {
   padding-bottom: 92px;
 }
 
-.app-wrapper.com-botao-flutuante-embed .site-footer {
-  padding-bottom: 76px;
-}
-
 /* =========================================
    HEADER MODERNO E COMPACTO (TRAVADO EM TODAS AS TELAS)
 ========================================= */
@@ -1747,8 +1743,10 @@ body {
 
 .admin-punicoes-lista {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  grid-auto-flow: dense;
+  gap: 14px;
+  align-items: start;
 }
 
 .admin-punicao-card {
@@ -1761,6 +1759,12 @@ body {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+@media (min-width: 720px) {
+  .admin-punicao-card.motivo-longo {
+    grid-column: span 2;
+  }
 }
 
 .admin-punicao-card.tipo-ban {
@@ -1846,7 +1850,9 @@ body {
   font-size: 0.84rem;
   line-height: 1.45;
   color: var(--texto-principal);
+  overflow-wrap: break-word;
   word-break: break-word;
+  white-space: pre-wrap;
 }
 
 .admin-punicao-motivo span {
@@ -1946,6 +1952,69 @@ body {
 .embed-salvo-texto span {
   font-size: 0.74rem;
   color: var(--texto-secundario);
+}
+
+.embed-readonly-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.9fr) minmax(0, 1.35fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.embed-readonly-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.embed-readonly-lista .embed-salvo-chip {
+  width: 100%;
+}
+
+.embed-readonly-preview-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.embed-readonly-preview-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--raio-botao);
+  background: var(--bg-chat-box);
+  border: 1px solid var(--borda);
+}
+
+.embed-readonly-preview-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.embed-readonly-preview-info strong {
+  font-size: 0.96rem;
+  color: var(--texto-principal);
+}
+
+.embed-readonly-preview-info span {
+  font-size: 0.78rem;
+  color: var(--texto-secundario);
+}
+
+.webhook-preset-card.selecionado {
+  border-color: var(--roxo-claro);
+  background: var(--roxo-suave);
+}
+
+.webhook-preset-card.clicavel {
+  cursor: pointer;
 }
 
 .embed-studio-grid {
@@ -3713,6 +3782,13 @@ body {
   flex-shrink: 0;
 }
 
+.ticket-roles-duplo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
 .ticket-opcao-abertura-bloco {
   display: flex;
   flex-direction: column;
@@ -3739,11 +3815,62 @@ body {
   min-width: 0;
 }
 
-.ticket-opcao-preview-col {
+.ticket-adicionar-opcao-rodape {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 14px;
+}
+
+.ticket-previews-pilha {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 18px;
+}
+
+.ticket-preview-bloco {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   min-width: 0;
+}
+
+.ticket-preview-bloco + .ticket-preview-bloco {
+  padding-top: 16px;
+  border-top: 1px solid var(--borda);
+}
+
+.ticket-preview-cat-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ticket-preview-cat-btn {
+  padding: 5px 10px;
+  border-radius: var(--raio-pill);
+  border: 1px solid var(--borda);
+  background: var(--bg-superficie);
+  color: var(--texto-secundario);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s, color 0.2s;
+}
+
+.ticket-preview-cat-btn:hover {
+  border-color: var(--borda-roxa);
+  color: var(--texto-principal);
+}
+
+.ticket-preview-cat-btn.ativa {
+  border-color: var(--roxo-claro);
+  background: var(--roxo-suave);
+  color: var(--texto-principal);
+}
+
+.ticket-opcao-editor.em-preview {
+  border-color: var(--borda-roxa);
 }
 
 .discord-preview-btn.danger {
@@ -4280,6 +4407,153 @@ body {
 }
 
 /* =========================================
+   MENSAGENS PROGRAMADAS (AGENDADAS)
+   ========================================= */
+.scheduled-brasilia-relogio {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: var(--raio-botao);
+  background: var(--bg-chat-box);
+  border: 1px solid var(--borda);
+}
+
+.scheduled-brasilia-relogio strong {
+  font-size: 0.9rem;
+  color: var(--texto-principal);
+}
+
+.scheduled-datetime-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.scheduled-atalhos-linha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.scheduled-embed-subbloco {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--raio-botao);
+  background: var(--bg-superficie-alt);
+  border: 1px solid var(--borda);
+}
+
+.scheduled-lista-bloco {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 6px;
+  padding-top: 16px;
+  border-top: 1px solid var(--borda);
+}
+
+.scheduled-lista-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.scheduled-item-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: var(--raio-botao);
+  background: var(--bg-chat-box);
+  border: 1px solid var(--borda);
+  border-left: 3px solid var(--roxo-destaque);
+}
+
+.scheduled-item-card.status-enviada {
+  border-left-color: #22c55e;
+}
+
+.scheduled-item-card.status-erro {
+  border-left-color: #ef4444;
+}
+
+.scheduled-item-topo {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.scheduled-item-titulos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.scheduled-item-badges,
+.scheduled-item-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.scheduled-status-pill {
+  padding: 2px 9px;
+  border-radius: var(--raio-pill);
+  font-size: 0.74rem;
+  font-weight: 700;
+  border: 1px solid var(--borda);
+}
+
+.scheduled-status-pill.status-pendente {
+  background: rgba(234, 179, 8, 0.14);
+  color: #eab308;
+  border-color: rgba(234, 179, 8, 0.35);
+}
+
+.scheduled-status-pill.status-enviada {
+  background: rgba(34, 197, 94, 0.14);
+  color: #22c55e;
+  border-color: rgba(34, 197, 94, 0.35);
+}
+
+.scheduled-status-pill.status-erro {
+  background: rgba(239, 68, 68, 0.14);
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+.scheduled-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 0.85rem;
+  color: var(--texto-secundario);
+}
+
+.scheduled-item-preview-txt {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--texto-principal);
+  white-space: pre-wrap;
+  word-break: break-word;
+  opacity: 0.9;
+}
+
+.scheduled-erro-box {
+  margin: 0;
+}
+
+/* =========================================
    BREAKPOINTS RESPONSIVOS (DESKTOP, TABLET, MOBILE)
 ========================================= */
 @media (min-width: 1600px) {
@@ -4315,14 +4589,16 @@ body {
 
   .admin-modulos-grid,
   .admin-campos-grid,
-  .admin-punicoes-lista,
   .embed-studio-grid,
+  .embed-readonly-grid,
   .embed-campos-2col,
   .admin-welcome-split,
   .webhook-presets-grid,
   .webhook-create-layout,
   .webhook-lote-linha,
   .ticket-opcao-abertura-grid,
+  .ticket-roles-duplo-grid,
+  .scheduled-datetime-grid,
   .playtime-resumo-grid,
   .playtime-grupos-grid,
   .quiz-editor-meta-grid,

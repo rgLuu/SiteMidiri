@@ -69,6 +69,7 @@ const DEFAULT_TICKET_MESSAGES = {
   noPermissionClose: 'Você não tem permissão para fechar este ticket.',
   noPermissionManage:
     'Apenas membros da equipe ou administradores podem reabrir ou excluir este ticket.',
+  noPermissionOpen: 'Você não possui o cargo necessário para abrir um ticket de **{opcao}**.',
 };
 
 const TICKET_FLOW_MESSAGE_FIELDS = [
@@ -152,6 +153,15 @@ const TICKET_FLOW_MESSAGE_FIELDS = [
     multiline: false,
     maxLength: 400,
   },
+  {
+    key: 'noPermissionOpen',
+    label: 'Sem cargo permitido para abrir ticket da categoria',
+    description:
+      'Resposta efêmera exibida quando um usuário tenta abrir um ticket restrito sem possuir nenhum dos cargos permitidos.',
+    placeholders: ['{opcao}'],
+    multiline: false,
+    maxLength: 400,
+  },
 ];
 
 function normalizarBuscaCargo(texto) {
@@ -175,6 +185,7 @@ function criarOpcaoVazia(indice = 1, panelColor = '#9333ea') {
     openFooter: DEFAULT_OPTION_OPEN_FOOTER,
     openColor: panelColor || '#9333ea',
     staffRoleIds: [],
+    allowedOpenRoleIds: [],
     enabled: true,
   };
 }
@@ -254,6 +265,7 @@ function normalizarOpcaoParaEstado(o, idx, fallbackColor, legacyMessages) {
         ? o.openColor.trim().toLowerCase()
         : fallbackColor || '#9333ea',
     staffRoleIds: Array.isArray(o?.staffRoleIds) ? o.staffRoleIds : [],
+    allowedOpenRoleIds: Array.isArray(o?.allowedOpenRoleIds) ? o.allowedOpenRoleIds : [],
     enabled: o?.enabled !== false,
   };
 }
@@ -282,6 +294,7 @@ function normalizarPainelParaEstado(panel) {
             openFooter: DEFAULT_OPTION_OPEN_FOOTER,
             openColor: fallbackColor,
             staffRoleIds: [],
+            allowedOpenRoleIds: [],
             enabled: true,
           },
         ];
@@ -330,6 +343,8 @@ export default function TicketsManager({
   // Confirmação inline única por vez: null | { tipo: 'fechar' | 'excluir', ticket }
   const [confirmacaoPendente, setConfirmacaoPendente] = useState(null);
   const [buscaCargosPorOpcao, setBuscaCargosPorOpcao] = useState({});
+  const [buscaCargosAbrirPorOpcao, setBuscaCargosAbrirPorOpcao] = useState({});
+  const [opcaoPreviewId, setOpcaoPreviewId] = useState('');
   const [acaoTicketId, setAcaoTicketId] = useState('');
   const [alternandoOpcaoId, setAlternandoOpcaoId] = useState('');
   const [feedback, setFeedback] = useState(null);
@@ -484,6 +499,21 @@ export default function TicketsManager({
     }));
   };
 
+  const toggleCargoAbrirOpcao = (idx, roleId) => {
+    atualizarPainel((prev) => ({
+      ...prev,
+      options: prev.options.map((opt, i) => {
+        if (i !== idx) return opt;
+        const atual = Array.isArray(opt.allowedOpenRoleIds) ? opt.allowedOpenRoleIds : [];
+        const existe = atual.includes(roleId);
+        return {
+          ...opt,
+          allowedOpenRoleIds: existe ? atual.filter((r) => r !== roleId) : [...atual, roleId],
+        };
+      }),
+    }));
+  };
+
   const trocarAbaHistorico = (novaAba) => {
     setConfirmacaoPendente(null);
     setAbaHistorico(novaAba);
@@ -496,10 +526,12 @@ export default function TicketsManager({
 
   const adicionarOpcao = () => {
     if (panelForm.options.length >= 25) return;
+    const novaOpcao = criarOpcaoVazia(panelForm.options.length + 1, panelForm.color);
     atualizarPainel((prev) => ({
       ...prev,
-      options: [...prev.options, criarOpcaoVazia(prev.options.length + 1, prev.color)],
+      options: [...prev.options, novaOpcao],
     }));
+    setOpcaoPreviewId(novaOpcao.id);
   };
 
   const atualizarOpcao = (idx, campo, valor) => {
@@ -557,6 +589,7 @@ export default function TicketsManager({
             ? o.openColor.trim().toLowerCase()
             : panelForm.color || '#9333ea',
         staffRoleIds: Array.isArray(o.staffRoleIds) ? o.staffRoleIds : [],
+        allowedOpenRoleIds: Array.isArray(o.allowedOpenRoleIds) ? o.allowedOpenRoleIds : [],
         enabled: o.enabled !== false,
       }))
       .filter((o) => o.label);
@@ -1441,23 +1474,22 @@ export default function TicketsManager({
                     canal <code>ticket-(número)-(apelido)</code> será criado.
                   </span>
                 </div>
-                <button
-                  type="button"
-                  className="btn-admin-secundario"
-                  onClick={adicionarOpcao}
-                  disabled={panelForm.options.length >= 25}
-                >
-                  + Adicionar opção
-                </button>
               </div>
 
               <div className="ticket-opcoes-lista">
                 {panelForm.options.map((opt, idx) => {
                   const optAtiva = opt.enabled !== false;
+                  const emPreview =
+                    (panelForm.options.find((o) => o.id === opcaoPreviewId) || panelForm.options[0])
+                      ?.id === opt.id;
                   return (
                   <div
                     key={opt.id}
-                    className={`ticket-opcao-editor ${optAtiva ? '' : 'pausada'}`}
+                    className={`ticket-opcao-editor ${optAtiva ? '' : 'pausada'} ${
+                      emPreview ? 'em-preview' : ''
+                    }`}
+                    onFocusCapture={() => setOpcaoPreviewId(opt.id)}
+                    onClick={() => setOpcaoPreviewId(opt.id)}
                   >
                     <div className="embed-field-topo">
                       <div className="ticket-opcao-titulo-linha">
@@ -1566,56 +1598,9 @@ export default function TicketsManager({
                       </div>
                     </div>
 
-                    {/* Mensagem exclusiva desta categoria + Pré-visualização ao vivo estilo Discord */}
+                    {/* Mensagem exclusiva desta categoria (pré-visualização na coluna da direita) */}
                     {(() => {
                       const opcaoNomeExemplo = opt.label.trim() || `Opção #${idx + 1}`;
-                      const catObj = opt.categoryId
-                        ? listaCategorias.find((c) => c.id === opt.categoryId)
-                        : null;
-                      const catFallbackObj =
-                        !catObj && panelForm.defaultCategoryId
-                          ? listaCategorias.find((c) => c.id === panelForm.defaultCategoryId)
-                          : null;
-                      const categoriaNomeExemplo =
-                        catObj?.name || catFallbackObj?.name || opcaoNomeExemplo;
-                      const cargosSelecionadosIds = Array.isArray(opt.staffRoleIds)
-                        ? opt.staffRoleIds
-                        : [];
-                      const mencoesCargosExemplo = cargosSelecionadosIds
-                        .map((rid) => listaCargos.find((r) => r.id === rid)?.name)
-                        .filter(Boolean)
-                        .map((rName) => `@${rName}`)
-                        .join(' ');
-                      const equipeContentExemplo = mencoesCargosExemplo || '';
-                      const equipeDescExemplo = mencoesCargosExemplo || 'equipe de moderação';
-
-                      const previewContent = renderizarTemplateAberturaPreview(opt.openContent, {
-                        opcaoLabel: opcaoNomeExemplo,
-                        categoriaNome: categoriaNomeExemplo,
-                        equipeTexto: equipeContentExemplo,
-                        usuarioTexto: '@Aventureire',
-                      });
-                      const previewTitle = renderizarTemplateAberturaPreview(opt.openTitle, {
-                        opcaoLabel: opcaoNomeExemplo,
-                        categoriaNome: categoriaNomeExemplo,
-                        equipeTexto: equipeDescExemplo,
-                        usuarioTexto: 'Aventureire',
-                      });
-                      const previewDesc = renderizarTemplateAberturaPreview(opt.openDescription, {
-                        opcaoLabel: opcaoNomeExemplo,
-                        categoriaNome: categoriaNomeExemplo,
-                        equipeTexto: equipeDescExemplo,
-                        usuarioTexto: '@Aventureire',
-                      });
-                      const previewFooter = renderizarTemplateAberturaPreview(opt.openFooter, {
-                        opcaoLabel: opcaoNomeExemplo,
-                        categoriaNome: categoriaNomeExemplo,
-                        equipeTexto: equipeDescExemplo,
-                        usuarioTexto: 'Aventureire',
-                      });
-                      const temEmbedCategoria = Boolean(
-                        previewTitle || previewDesc || previewFooter
-                      );
                       const corCategoria = /^#[0-9a-fA-F]{6}$/.test(opt.openColor || '')
                         ? opt.openColor
                         : panelForm.color || '#9333ea';
@@ -1635,8 +1620,7 @@ export default function TicketsManager({
                             </div>
                           </div>
 
-                          <div className="ticket-opcao-abertura-grid">
-                            <div className="ticket-opcao-abertura-campos">
+                          <div className="ticket-opcao-abertura-campos">
                               <div className="admin-campo">
                                 <span className="admin-campo-label">
                                   Texto fora da embed (opcional)
@@ -1760,79 +1744,24 @@ export default function TicketsManager({
                                   }
                                 />
                               </div>
-                            </div>
-
-                            {/* Pré-visualização ao vivo estilo Discord para esta categoria */}
-                            <div
-                              className="ticket-opcao-preview-col"
-                              aria-label={`Pré-visualização do ticket ${opcaoNomeExemplo}`}
-                            >
-                              <div className="embed-preview-cabecalho">
-                                <h4>Pré-visualização (Abertura)</h4>
-                                <span className="pill-meta">#ticket-42-aventureire</span>
-                              </div>
-
-                              <div className="discord-preview-canvas">
-                                <div className="discord-preview-msg-topo">
-                                  <img
-                                    src="/midiri-logo.png"
-                                    alt=""
-                                    className="discord-preview-avatar"
-                                  />
-                                  <div className="discord-preview-autor-linha">
-                                    <strong>MidiriBOT</strong>
-                                    <span className="discord-app-tag">APP</span>
-                                    <span className="discord-preview-hora">Hoje às agora</span>
-                                  </div>
-                                </div>
-
-                                {previewContent && (
-                                  <div className="discord-preview-content">
-                                    {renderDiscordPreviewText(previewContent, channels)}
-                                  </div>
-                                )}
-
-                                {temEmbedCategoria ? (
-                                  <div
-                                    className="discord-embed-card"
-                                    style={{ borderLeftColor: corCategoria }}
-                                  >
-                                    {previewTitle && (
-                                      <div className="discord-embed-title">{previewTitle}</div>
-                                    )}
-                                    {previewDesc && (
-                                      <div className="discord-embed-desc">
-                                        {renderDiscordPreviewText(previewDesc, channels)}
-                                      </div>
-                                    )}
-                                    {previewFooter && (
-                                      <div className="discord-embed-footer">
-                                        <span>{previewFooter}</span>
-                                      </div>
-                                    )}
-                                  </div>
-                                ) : (
-                                  !previewContent && (
-                                    <div className="discord-preview-vazio">
-                                      Embed e texto fora da embed vazios: ao abrir, o bot enviará
-                                      apenas a menção @Aventureire junto ao botão de fechar.
-                                    </div>
-                                  )
-                                )}
-
-                                <div className="discord-preview-buttons">
-                                  <span className="discord-preview-btn danger">
-                                    🔒 Fechar Ticket
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
                           </div>
                         </div>
                       );
                     })()}
 
                     {listaCargos.length > 0 && (() => {
+                      const termoCargoAbrir = normalizarBuscaCargo(
+                        buscaCargosAbrirPorOpcao[opt.id] || ''
+                      );
+                      const cargosAbrirSelecionados = Array.isArray(opt.allowedOpenRoleIds)
+                        ? opt.allowedOpenRoleIds
+                        : [];
+                      const cargosAbrirFiltrados = termoCargoAbrir
+                        ? listaCargos.filter((r) =>
+                            normalizarBuscaCargo(r.name).includes(termoCargoAbrir)
+                          )
+                        : listaCargos;
+
                       const termoCargo = normalizarBuscaCargo(buscaCargosPorOpcao[opt.id] || '');
                       const cargosSelecionados = Array.isArray(opt.staffRoleIds)
                         ? opt.staffRoleIds
@@ -1844,58 +1773,125 @@ export default function TicketsManager({
                         : listaCargos;
 
                       return (
-                        <div className="admin-campo">
-                          <div className="ticket-roles-header">
-                            <span className="admin-campo-label">
-                              Cargos com acesso a esta categoria (além dos administradores)
-                            </span>
-                            <span className="pill-meta">
-                              {cargosSelecionados.length} selecionado(s)
-                            </span>
-                          </div>
-                          <input
-                            type="search"
-                            className="admin-input ticket-roles-search"
-                            placeholder="Buscar cargo pelo nome..."
-                            aria-label={`Buscar cargo para a opção ${opt.label || `#${idx + 1}`}`}
-                            value={buscaCargosPorOpcao[opt.id] || ''}
-                            onChange={(e) =>
-                              setBuscaCargosPorOpcao((prev) => ({
-                                ...prev,
-                                [opt.id]: e.target.value,
-                              }))
-                            }
-                          />
-                          <div className="ticket-roles-picker-single">
-                            {cargosFiltrados.length === 0 ? (
-                              <span className="admin-campo-desc">
-                                Nenhum cargo encontrado com &ldquo;{buscaCargosPorOpcao[opt.id]}&rdquo;.
+                        <div className="ticket-roles-duplo-grid">
+                          <div className="admin-campo">
+                            <div className="ticket-roles-header">
+                              <span className="admin-campo-label">
+                                Cargos permitidos para abrir este ticket
                               </span>
-                            ) : (
-                              cargosFiltrados.map((role) => {
-                                const selecionado = cargosSelecionados.includes(role.id);
-                                return (
-                                  <button
-                                    key={role.id}
-                                    type="button"
-                                    className={`ticket-role-row ${selecionado ? 'selecionado' : ''}`}
-                                    onClick={() => toggleCargoOpcao(idx, role.id)}
-                                  >
-                                    <span className="ticket-role-row-left">
-                                      <span
-                                        className="ticket-role-dot"
-                                        style={{ background: role.color || '#a855f7' }}
-                                        aria-hidden="true"
-                                      />
-                                      <span>{role.name}</span>
-                                    </span>
-                                    <span className="ticket-role-row-status">
-                                      {selecionado ? 'Selecionado' : 'Adicionar'}
-                                    </span>
-                                  </button>
-                                );
-                              })
-                            )}
+                              <span className="pill-meta">
+                                {cargosAbrirSelecionados.length > 0
+                                  ? `${cargosAbrirSelecionados.length} selecionado(s)`
+                                  : 'Livre (todos)'}
+                              </span>
+                            </div>
+                            <span className="admin-campo-desc">
+                              Se nenhum cargo for selecionado, qualquer usuário pode abrir tickets desta
+                              categoria. Administradores do servidor sempre podem abrir.
+                            </span>
+                            <input
+                              type="search"
+                              className="admin-input ticket-roles-search"
+                              placeholder="Buscar cargo para abertura..."
+                              aria-label={`Buscar cargo permitido para abrir a opção ${opt.label || `#${idx + 1}`}`}
+                              value={buscaCargosAbrirPorOpcao[opt.id] || ''}
+                              onChange={(e) =>
+                                setBuscaCargosAbrirPorOpcao((prev) => ({
+                                  ...prev,
+                                  [opt.id]: e.target.value,
+                                }))
+                              }
+                            />
+                            <div className="ticket-roles-picker-single">
+                              {cargosAbrirFiltrados.length === 0 ? (
+                                <span className="admin-campo-desc">
+                                  Nenhum cargo encontrado com &ldquo;{buscaCargosAbrirPorOpcao[opt.id]}&rdquo;.
+                                </span>
+                              ) : (
+                                cargosAbrirFiltrados.map((role) => {
+                                  const selecionado = cargosAbrirSelecionados.includes(role.id);
+                                  return (
+                                    <button
+                                      key={role.id}
+                                      type="button"
+                                      className={`ticket-role-row ${selecionado ? 'selecionado' : ''}`}
+                                      onClick={() => toggleCargoAbrirOpcao(idx, role.id)}
+                                    >
+                                      <span className="ticket-role-row-left">
+                                        <span
+                                          className="ticket-role-dot"
+                                          style={{ background: role.color || '#a855f7' }}
+                                          aria-hidden="true"
+                                        />
+                                        <span>{role.name}</span>
+                                      </span>
+                                      <span className="ticket-role-row-status">
+                                        {selecionado ? 'Permitido' : 'Permitir'}
+                                      </span>
+                                    </button>
+                                  );
+                                })
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="admin-campo">
+                            <div className="ticket-roles-header">
+                              <span className="admin-campo-label">
+                                Cargos da equipe com acesso (visualização e atendimento)
+                              </span>
+                              <span className="pill-meta">
+                                {cargosSelecionados.length} selecionado(s)
+                              </span>
+                            </div>
+                            <span className="admin-campo-desc">
+                              Cargos que podem visualizar e responder nos canais abertos desta categoria
+                              (além dos administradores).
+                            </span>
+                            <input
+                              type="search"
+                              className="admin-input ticket-roles-search"
+                              placeholder="Buscar cargo da equipe..."
+                              aria-label={`Buscar cargo da equipe para a opção ${opt.label || `#${idx + 1}`}`}
+                              value={buscaCargosPorOpcao[opt.id] || ''}
+                              onChange={(e) =>
+                                setBuscaCargosPorOpcao((prev) => ({
+                                  ...prev,
+                                  [opt.id]: e.target.value,
+                                }))
+                              }
+                            />
+                            <div className="ticket-roles-picker-single">
+                              {cargosFiltrados.length === 0 ? (
+                                <span className="admin-campo-desc">
+                                  Nenhum cargo encontrado com &ldquo;{buscaCargosPorOpcao[opt.id]}&rdquo;.
+                                </span>
+                              ) : (
+                                cargosFiltrados.map((role) => {
+                                  const selecionado = cargosSelecionados.includes(role.id);
+                                  return (
+                                    <button
+                                      key={role.id}
+                                      type="button"
+                                      className={`ticket-role-row ${selecionado ? 'selecionado' : ''}`}
+                                      onClick={() => toggleCargoOpcao(idx, role.id)}
+                                    >
+                                      <span className="ticket-role-row-left">
+                                        <span
+                                          className="ticket-role-dot"
+                                          style={{ background: role.color || '#a855f7' }}
+                                          aria-hidden="true"
+                                        />
+                                        <span>{role.name}</span>
+                                      </span>
+                                      <span className="ticket-role-row-status">
+                                        {selecionado ? 'Selecionado' : 'Adicionar'}
+                                      </span>
+                                    </button>
+                                  );
+                                })
+                              )}
+                            </div>
                           </div>
                         </div>
                       );
@@ -1903,6 +1899,17 @@ export default function TicketsManager({
                   </div>
                   );
                 })}
+              </div>
+
+              <div className="ticket-adicionar-opcao-rodape">
+                <button
+                  type="button"
+                  className="btn-admin-secundario"
+                  onClick={adicionarOpcao}
+                  disabled={panelForm.options.length >= 25}
+                >
+                  + Adicionar opção ({panelForm.options.length}/25)
+                </button>
               </div>
             </div>
 
@@ -1998,131 +2005,299 @@ export default function TicketsManager({
             </div>
           </div>
 
-          {/* Coluna Direita: Pré-visualização ao vivo estilo Discord */}
-          <div className="embed-preview-col">
-            <div className="embed-preview-sticky">
-              <div className="embed-preview-cabecalho">
-                <h4>Pré-visualização (Discord)</h4>
-                <span className="pill-meta">
-                  {panelForm.interactionMode === 'buttons' ? 'Botões' : 'Menu de Seleção'}
-                </span>
-              </div>
-
-              <div className="discord-preview-canvas">
-                <div className="discord-preview-msg-topo">
-                  <img src="/midiri-logo.png" alt="" className="discord-preview-avatar" />
-                  <div className="discord-preview-autor-linha">
-                    <strong>MidiriBOT</strong>
-                    <span className="discord-app-tag">APP</span>
-                    <span className="discord-preview-hora">Hoje às agora</span>
-                  </div>
+          {/* Coluna Direita: Pré-visualizações ao vivo estilo Discord */}
+          <aside className="embed-preview-coluna" aria-label="Pré-visualizações do Discord">
+            <div className="embed-preview-sticky ticket-previews-pilha">
+              {/* 1. Pré-visualização do Painel */}
+              <div className="ticket-preview-bloco">
+                <div className="embed-preview-cabecalho">
+                  <h4>Pré-visualização do painel</h4>
+                  <span className="pill-meta">
+                    {panelForm.interactionMode === 'buttons' ? 'Botões' : 'Menu de Seleção'}
+                  </span>
                 </div>
 
-                {panelForm.content.trim() && (
-                  <div className="discord-preview-content">
-                    {renderDiscordPreviewText(panelForm.content, channels)}
-                  </div>
-                )}
-
-                {panelForm.title.trim() ||
-                panelForm.description.trim() ||
-                panelForm.imageUrl.trim() ||
-                panelForm.footerText.trim() ? (
-                  <div
-                    className="discord-embed-card"
-                    style={{
-                      borderLeftColor: /^#[0-9a-fA-F]{6}$/.test(panelForm.color)
-                        ? panelForm.color
-                        : '#9333ea',
-                    }}
-                  >
-                    {panelForm.title.trim() && (
-                      <div className="discord-embed-title">{panelForm.title.trim()}</div>
-                    )}
-                    {panelForm.description.trim() && (
-                      <div className="discord-embed-desc">
-                        {renderDiscordPreviewText(panelForm.description, channels)}
-                      </div>
-                    )}
-                    {panelForm.imageUrl.trim() && (
-                      <img
-                        src={panelForm.imageUrl.trim()}
-                        alt="Banner do painel de tickets"
-                        className="discord-embed-image"
-                      />
-                    )}
-                    {panelForm.footerText.trim() && (
-                      <div className="discord-embed-footer">
-                        <span>{panelForm.footerText.trim()}</span>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  !panelForm.content.trim() && (
-                    <div className="discord-preview-vazio">
-                      Embed vazia: preencha o texto fora da embed ou pelo menos um campo da embed.
+                <div className="discord-preview-canvas">
+                  <div className="discord-preview-msg-topo">
+                    <img src="/midiri-logo.png" alt="" className="discord-preview-avatar" />
+                    <div className="discord-preview-autor-linha">
+                      <strong>MidiriBOT</strong>
+                      <span className="discord-app-tag">APP</span>
+                      <span className="discord-preview-hora">Hoje às agora</span>
                     </div>
-                  )
-                )}
-
-                {/* Simulação do componente interativo do Discord */}
-                {panelForm.interactionMode === 'buttons' ? (
-                  <div className="discord-preview-buttons">
-                    {panelForm.options.map((opt) => {
-                      const ativa = opt.enabled !== false;
-                      return (
-                        <span
-                          key={opt.id}
-                          className={`discord-preview-btn ${ativa ? '' : 'desativado'}`}
-                        >
-                          {opt.emoji ? `${opt.emoji} ` : ''}
-                          {opt.label.trim() || 'Opção sem nome'}
-                          {!ativa ? ' (Pausada)' : ''}
-                        </span>
-                      );
-                    })}
                   </div>
-                ) : (
-                  <div className="discord-preview-select-wrap">
-                    <div className="discord-preview-select-box">
-                      <span>
-                        {panelForm.options.some((o) => o.enabled !== false)
-                          ? panelForm.selectPlaceholder || 'Selecione uma opção...'
-                          : 'Todas as opções de ticket estão temporariamente pausadas'}
-                      </span>
-                      <span>▾</span>
+
+                  {panelForm.content.trim() && (
+                    <div className="discord-preview-content">
+                      {renderDiscordPreviewText(panelForm.content, channels)}
                     </div>
-                    <div className="discord-preview-select-menu">
+                  )}
+
+                  {panelForm.title.trim() ||
+                  panelForm.description.trim() ||
+                  panelForm.imageUrl.trim() ||
+                  panelForm.footerText.trim() ? (
+                    <div
+                      className="discord-embed-card"
+                      style={{
+                        borderLeftColor: /^#[0-9a-fA-F]{6}$/.test(panelForm.color)
+                          ? panelForm.color
+                          : '#9333ea',
+                      }}
+                    >
+                      {panelForm.title.trim() && (
+                        <div className="discord-embed-title">{panelForm.title.trim()}</div>
+                      )}
+                      {panelForm.description.trim() && (
+                        <div className="discord-embed-desc">
+                          {renderDiscordPreviewText(panelForm.description, channels)}
+                        </div>
+                      )}
+                      {panelForm.imageUrl.trim() && (
+                        <img
+                          src={panelForm.imageUrl.trim()}
+                          alt="Banner do painel de tickets"
+                          className="discord-embed-image"
+                        />
+                      )}
+                      {panelForm.footerText.trim() && (
+                        <div className="discord-embed-footer">
+                          <span>{panelForm.footerText.trim()}</span>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    !panelForm.content.trim() && (
+                      <div className="discord-preview-vazio">
+                        Embed vazia: preencha o texto fora da embed ou pelo menos um campo da embed.
+                      </div>
+                    )
+                  )}
+
+                  {/* Simulação do componente interativo do Discord */}
+                  {panelForm.interactionMode === 'buttons' ? (
+                    <div className="discord-preview-buttons">
                       {panelForm.options.map((opt) => {
                         const ativa = opt.enabled !== false;
-                        const catObj = opt.categoryId
-                          ? listaCategorias.find((c) => c.id === opt.categoryId)
-                          : null;
                         return (
-                          <div
+                          <span
                             key={opt.id}
-                            className={`discord-preview-select-item ${ativa ? '' : 'pausada'}`}
+                            className={`discord-preview-btn ${ativa ? '' : 'desativado'}`}
                           >
-                            <strong>
-                              {opt.emoji ? `${opt.emoji} ` : ''}
-                              {opt.label.trim() || 'Opção sem nome'}
-                              {!ativa ? ' — Pausada (oculta aos jogadores)' : ''}
-                            </strong>
-                            {opt.description.trim() && <span>{opt.description.trim()}</span>}
-                            {catObj && (
-                              <small className="discord-preview-cat-hint">
-                                Categoria: {catObj.name}
-                              </small>
-                            )}
-                          </div>
+                            {opt.emoji ? `${opt.emoji} ` : ''}
+                            {opt.label.trim() || 'Opção sem nome'}
+                            {!ativa ? ' (Pausada)' : ''}
+                          </span>
                         );
                       })}
                     </div>
-                  </div>
-                )}
+                  ) : (
+                    <div className="discord-preview-select-wrap">
+                      <div className="discord-preview-select-box">
+                        <span>
+                          {panelForm.options.some((o) => o.enabled !== false)
+                            ? panelForm.selectPlaceholder || 'Selecione uma opção...'
+                            : 'Todas as opções de ticket estão temporariamente pausadas'}
+                        </span>
+                        <span>▾</span>
+                      </div>
+                      <div className="discord-preview-select-menu">
+                        {panelForm.options.map((opt) => {
+                          const ativa = opt.enabled !== false;
+                          const catObj = opt.categoryId
+                            ? listaCategorias.find((c) => c.id === opt.categoryId)
+                            : null;
+                          return (
+                            <div
+                              key={opt.id}
+                              className={`discord-preview-select-item ${ativa ? '' : 'pausada'}`}
+                            >
+                              <strong>
+                                {opt.emoji ? `${opt.emoji} ` : ''}
+                                {opt.label.trim() || 'Opção sem nome'}
+                                {!ativa ? ' — Pausada (oculta aos jogadores)' : ''}
+                              </strong>
+                              {opt.description.trim() && <span>{opt.description.trim()}</span>}
+                              {catObj && (
+                                <small className="discord-preview-cat-hint">
+                                  Categoria: {catObj.name}
+                                </small>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
+
+              {/* 2. Pré-visualização da Mensagem de Abertura do Ticket */}
+              {(() => {
+                const idxAtivo = Math.max(
+                  0,
+                  panelForm.options.findIndex((o) => o.id === opcaoPreviewId)
+                );
+                const optAtivaPreview = panelForm.options[idxAtivo] || panelForm.options[0] || null;
+                if (!optAtivaPreview) return null;
+
+                const opcaoNomeExemplo =
+                  optAtivaPreview.label.trim() || `Opção #${idxAtivo + 1}`;
+                const catObj = optAtivaPreview.categoryId
+                  ? listaCategorias.find((c) => c.id === optAtivaPreview.categoryId)
+                  : null;
+                const catFallbackObj =
+                  !catObj && panelForm.defaultCategoryId
+                    ? listaCategorias.find((c) => c.id === panelForm.defaultCategoryId)
+                    : null;
+                const categoriaNomeExemplo =
+                  catObj?.name || catFallbackObj?.name || opcaoNomeExemplo;
+                const cargosSelecionadosIds = Array.isArray(optAtivaPreview.staffRoleIds)
+                  ? optAtivaPreview.staffRoleIds
+                  : [];
+                const mencoesCargosExemplo = cargosSelecionadosIds
+                  .map((rid) => listaCargos.find((r) => r.id === rid)?.name)
+                  .filter(Boolean)
+                  .map((rName) => `@${rName}`)
+                  .join(' ');
+                const equipeContentExemplo = mencoesCargosExemplo || '';
+                const equipeDescExemplo = mencoesCargosExemplo || 'equipe de moderação';
+
+                const previewContent = renderizarTemplateAberturaPreview(
+                  optAtivaPreview.openContent,
+                  {
+                    opcaoLabel: opcaoNomeExemplo,
+                    categoriaNome: categoriaNomeExemplo,
+                    equipeTexto: equipeContentExemplo,
+                    usuarioTexto: '@Aventureire',
+                  }
+                );
+                const previewTitle = renderizarTemplateAberturaPreview(
+                  optAtivaPreview.openTitle,
+                  {
+                    opcaoLabel: opcaoNomeExemplo,
+                    categoriaNome: categoriaNomeExemplo,
+                    equipeTexto: equipeDescExemplo,
+                    usuarioTexto: 'Aventureire',
+                  }
+                );
+                const previewDesc = renderizarTemplateAberturaPreview(
+                  optAtivaPreview.openDescription,
+                  {
+                    opcaoLabel: opcaoNomeExemplo,
+                    categoriaNome: categoriaNomeExemplo,
+                    equipeTexto: equipeDescExemplo,
+                    usuarioTexto: '@Aventureire',
+                  }
+                );
+                const previewFooter = renderizarTemplateAberturaPreview(
+                  optAtivaPreview.openFooter,
+                  {
+                    opcaoLabel: opcaoNomeExemplo,
+                    categoriaNome: categoriaNomeExemplo,
+                    equipeTexto: equipeDescExemplo,
+                    usuarioTexto: 'Aventureire',
+                  }
+                );
+                const temEmbedCategoria = Boolean(
+                  previewTitle || previewDesc || previewFooter
+                );
+                const corCategoria = /^#[0-9a-fA-F]{6}$/.test(optAtivaPreview.openColor || '')
+                  ? optAtivaPreview.openColor
+                  : panelForm.color || '#9333ea';
+
+                return (
+                  <div
+                    className="ticket-preview-bloco"
+                    aria-label={`Pré-visualização da mensagem de abertura de ${opcaoNomeExemplo}`}
+                  >
+                    <div className="embed-preview-cabecalho">
+                      <h4>Pré-visualização da mensagem de abertura do ticket</h4>
+                      <span className="pill-meta">#ticket-42-aventureire</span>
+                    </div>
+
+                    {panelForm.options.length > 0 && (
+                      <div
+                        className="ticket-preview-cat-tabs"
+                        role="tablist"
+                        aria-label="Selecionar categoria para pré-visualizar a abertura"
+                      >
+                        {panelForm.options.map((o, i) => {
+                          const selecionada = o.id === optAtivaPreview.id;
+                          return (
+                            <button
+                              key={o.id}
+                              type="button"
+                              role="tab"
+                              aria-selected={selecionada}
+                              className={`ticket-preview-cat-btn ${selecionada ? 'ativa' : ''}`}
+                              onClick={() => setOpcaoPreviewId(o.id)}
+                            >
+                              {o.emoji ? `${o.emoji} ` : ''}
+                              {o.label.trim() || `Opção #${i + 1}`}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="discord-preview-canvas">
+                      <div className="discord-preview-msg-topo">
+                        <img
+                          src="/midiri-logo.png"
+                          alt=""
+                          className="discord-preview-avatar"
+                        />
+                        <div className="discord-preview-autor-linha">
+                          <strong>MidiriBOT</strong>
+                          <span className="discord-app-tag">APP</span>
+                          <span className="discord-preview-hora">Hoje às agora</span>
+                        </div>
+                      </div>
+
+                      {previewContent && (
+                        <div className="discord-preview-content">
+                          {renderDiscordPreviewText(previewContent, channels)}
+                        </div>
+                      )}
+
+                      {temEmbedCategoria ? (
+                        <div
+                          className="discord-embed-card"
+                          style={{ borderLeftColor: corCategoria }}
+                        >
+                          {previewTitle && (
+                            <div className="discord-embed-title">{previewTitle}</div>
+                          )}
+                          {previewDesc && (
+                            <div className="discord-embed-desc">
+                              {renderDiscordPreviewText(previewDesc, channels)}
+                            </div>
+                          )}
+                          {previewFooter && (
+                            <div className="discord-embed-footer">
+                              <span>{previewFooter}</span>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        !previewContent && (
+                          <div className="discord-preview-vazio">
+                            Embed e texto fora da embed vazios: ao abrir, o bot enviará apenas a
+                            menção @Aventureire junto ao botão de fechar.
+                          </div>
+                        )
+                      )}
+
+                      <div className="discord-preview-buttons">
+                        <span className="discord-preview-btn danger">🔒 Fechar Ticket</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
-          </div>
+          </aside>
         </div>
       )}
 

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import ChannelSearchSelect from './ChannelSearchSelect.jsx';
-import DiscordFormattingHints, { renderDiscordPreviewText } from './DiscordFormattingHints.jsx';
+import DiscordFormattingHints from './DiscordFormattingHints.jsx';
+import DiscordMessagePreview from './DiscordMessagePreview.jsx';
 
 const CORES_RAPIDAS = [
   '#9333ea',
@@ -176,7 +177,9 @@ export default function EmbedBuilder({
   onWebhooksChange,
 }) {
   const [form, setForm] = useState(() => criarEmbedVazio(channels?.[0]?.id || ''));
-  const [modoFoco, setModoFoco] = useState(false);
+  const [vista, setVista] = useState('lista'); // 'lista' | 'editar-embed' | 'editar-webhook'
+  const [embedPreviewId, setEmbedPreviewId] = useState('');
+  const [webhookPreviewId, setWebhookPreviewId] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [publicando, setPublicando] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
@@ -185,9 +188,8 @@ export default function EmbedBuilder({
   const [modalExcluirAberto, setModalExcluirAberto] = useState(false);
   const [apagarMensagemAoExcluir, setApagarMensagemAoExcluir] = useState(true);
 
-  // Estado do gerenciador de Webhooks salvos (listagem)
+  // Estado do gerenciador de Webhooks salvos (tela dedicada de edição/cadastro)
   const [whForm, setWhForm] = useState(() => criarWebhookVazio());
-  const [whPainelAberto, setWhPainelAberto] = useState(false);
   const [whModoCadastro, setWhModoCadastro] = useState('individual'); // 'individual' | 'lote'
   const [whAvatarErroUrl, setWhAvatarErroUrl] = useState('');
   const [salvandoWh, setSalvandoWh] = useState(false);
@@ -212,12 +214,17 @@ export default function EmbedBuilder({
   const listaCanais = Array.isArray(channels) ? channels : [];
   const listaThreads = Array.isArray(threads) ? threads : [];
 
+  const embedVisualizado =
+    listaEmbeds.find((item) => item.id === embedPreviewId) || listaEmbeds[0] || null;
+  const webhookVisualizado =
+    listaWebhooks.find((item) => item.id === webhookPreviewId) || listaWebhooks[0] || null;
+
   const registroAtualSalvo = form.id
     ? listaEmbeds.find((item) => item.id === form.id) || null
     : null;
   const entregaAtual = registroAtualSalvo?.lastDelivery || form.lastDelivery || null;
   const jaPublicado = Boolean(entregaAtual?.messageId);
-  const mostrarBotaoFlutuante = modoFoco || jaPublicado;
+  const mostrarBotaoFlutuante = vista === 'editar-embed';
 
   useEffect(() => {
     const wrapper = document.querySelector('.app-wrapper');
@@ -317,6 +324,7 @@ export default function EmbedBuilder({
         throw new Error(data?.error || 'Não foi possível salvar o webhook.');
       }
       if (Array.isArray(data.webhooks)) onWebhooksChange?.(data.webhooks);
+      if (data.webhook?.id) setWebhookPreviewId(data.webhook.id);
       setWhForm(criarWebhookVazio());
       setWhFeedback({
         tipo: 'ok',
@@ -538,7 +546,11 @@ export default function EmbedBuilder({
       if (Array.isArray(data.webhooks)) onWebhooksChange?.(data.webhooks);
       if (whForm.id === wid) setWhForm(criarWebhookVazio());
       if (webhookSelecionadoPresetId === wid) setWebhookSelecionadoPresetId('');
+      if (webhookPreviewId === wid) setWebhookPreviewId('');
       setWhFeedback({ tipo: 'ok', texto: 'Webhook removido dos salvos.' });
+      if (vista === 'editar-webhook') {
+        setVista('lista');
+      }
     } catch (err) {
       setWhFeedback({ tipo: 'erro', texto: err?.message || 'Erro ao remover webhook.' });
     } finally {
@@ -590,19 +602,13 @@ export default function EmbedBuilder({
     }));
   };
 
-  const selecionarEmbedSalvo = (record) => {
+  const abrirEdicaoEmbed = (record) => {
     setForm(clonarEmbedParaFormulario(record));
+    setEmbedPreviewId(record.id || '');
     setWebhookSelecionadoPresetId('');
-    setWhPainelAberto(false);
     setInlineWhAberto(false);
     setFeedback(null);
-    setModoFoco(true);
-  };
-
-  const sairModoFoco = () => {
-    setModoFoco(false);
-    setInlineWhAberto(false);
-    setFeedback(null);
+    setVista('editar-embed');
   };
 
   const iniciarNovoEmbed = () => {
@@ -610,7 +616,36 @@ export default function EmbedBuilder({
     setWebhookSelecionadoPresetId('');
     setInlineWhAberto(false);
     setFeedback(null);
-    setModoFoco(false);
+    setVista('editar-embed');
+  };
+
+  const abrirEdicaoWebhook = (wh) => {
+    setWhModoCadastro('individual');
+    setWhForm({
+      id: wh.id,
+      name: wh.name || '',
+      avatarUrl: wh.avatarUrl || '',
+      channelId: wh.channelId || '',
+      threadId: wh.threadId || '',
+      webhookUrl: wh.webhookUrl || '',
+    });
+    setWebhookPreviewId(wh.id || '');
+    setWhFeedback(null);
+    setVista('editar-webhook');
+  };
+
+  const iniciarNovoWebhook = (modo = 'individual') => {
+    setWhModoCadastro(modo);
+    setWhForm(criarWebhookVazio());
+    setWhFeedback(null);
+    setVista('editar-webhook');
+  };
+
+  const voltarParaListagem = () => {
+    setVista('lista');
+    setInlineWhAberto(false);
+    setFeedback(null);
+    setWhFeedback(null);
   };
 
   const montarPayload = () => ({
@@ -687,7 +722,10 @@ export default function EmbedBuilder({
         throw new Error(data?.error || 'Não foi possível salvar o embed.');
       }
       if (Array.isArray(data.embeds)) onEmbedsChange?.(data.embeds);
-      if (data.embed) setForm(clonarEmbedParaFormulario(data.embed));
+      if (data.embed) {
+        setForm(clonarEmbedParaFormulario(data.embed));
+        if (data.embed.id) setEmbedPreviewId(data.embed.id);
+      }
       setFeedback({
         tipo: 'ok',
         texto:
@@ -718,7 +756,10 @@ export default function EmbedBuilder({
       });
       const data = await res.json();
       if (Array.isArray(data?.embeds)) onEmbedsChange?.(data.embeds);
-      if (data?.embed) setForm(clonarEmbedParaFormulario(data.embed));
+      if (data?.embed) {
+        setForm(clonarEmbedParaFormulario(data.embed));
+        if (data.embed.id) setEmbedPreviewId(data.embed.id);
+      }
       if (!res.ok || !data?.ok) {
         throw new Error(data?.error || 'Não foi possível enviar o embed no Discord.');
       }
@@ -765,7 +806,8 @@ export default function EmbedBuilder({
       }
       if (Array.isArray(data.embeds)) onEmbedsChange?.(data.embeds);
       setForm(criarEmbedVazio(listaCanais?.[0]?.id || ''));
-      setModoFoco(false);
+      setEmbedPreviewId('');
+      setVista('lista');
       setFeedback({
         tipo: 'ok',
         texto: data.deletedDiscordMessage
@@ -800,118 +842,350 @@ export default function EmbedBuilder({
   ).length;
 
   const emb = form.embed;
-  const temPreviewEmbed = Boolean(
-    emb.title.trim() ||
-      emb.description.trim() ||
-      emb.authorName.trim() ||
-      emb.thumbnailUrl.trim() ||
-      emb.imageUrl.trim() ||
-      emb.footerText.trim() ||
-      emb.fields.some((f) => f.name.trim() || f.value.trim())
-  );
 
   return (
     <>
       <section className="admin-painel-secao" aria-label="Gerador de Embeds e Webhooks para o Discord">
-        {!modoFoco ? (
-          <div className="admin-secao-topo">
-            <div>
-              <h2>Gerador de Embeds e Webhooks</h2>
-              <p>
-                Crie webhooks reutilizáveis e configure embeds completos do Discord com envio pelo{' '}
-                <strong>MidiriBOT</strong> ou por <strong>Webhook</strong> (incluindo tópicos e fóruns).
-              </p>
-            </div>
+        {vista === 'lista' && (
+          <>
+            <div className="admin-secao-topo">
+              <div>
+                <h2>Embeds e Webhooks</h2>
+                <p>
+                  Pré-visualize seus embeds e webhooks salvos em modo somente leitura ou clique em{' '}
+                  <strong>Editar</strong> para abrir a página dedicada de configuração.
+                </p>
+              </div>
 
-            <div className="admin-form-acoes">
-              <button
-                type="button"
-                className="btn-admin-secundario"
-                onClick={() => setWhPainelAberto((prev) => !prev)}
-              >
-                {whPainelAberto
-                  ? 'Ocultar Webhooks'
-                  : `Webhooks salvos (${listaWebhooks.length})`}
-              </button>
-              <button
-                type="button"
-                className="btn-admin-secundario"
-                onClick={iniciarNovoEmbed}
-                disabled={salvando || publicando}
-              >
-                + Novo Embed
-              </button>
-              <button
-                type="button"
-                className="btn-admin-secundario"
-                onClick={() => handleSalvarEmbed('rascunho')}
-                disabled={salvando || publicando}
-              >
-                {salvando ? 'Salvando...' : 'Salvar rascunho'}
-              </button>
-              {!jaPublicado && (
+              <div className="admin-form-acoes">
+                <button
+                  type="button"
+                  className="btn-admin-secundario"
+                  onClick={() => iniciarNovoWebhook('lote')}
+                >
+                  Webhooks em lote
+                </button>
+                <button
+                  type="button"
+                  className="btn-admin-secundario"
+                  onClick={() => iniciarNovoWebhook('individual')}
+                >
+                  + Novo Webhook
+                </button>
                 <button
                   type="button"
                   className="btn-admin-salvar"
-                  onClick={handleCliqueEnviar}
-                  disabled={publicando || salvando}
+                  onClick={iniciarNovoEmbed}
                 >
-                  {publicando ? 'Enviando...' : 'Enviar no Discord'}
+                  + Novo Embed
                 </button>
+              </div>
+            </div>
+
+            {feedback && (
+              <div
+                className={feedback.tipo === 'erro' ? 'admin-alerta-erro' : 'admin-alerta-sucesso'}
+                role="status"
+              >
+                <span>{feedback.texto}</span>
+              </div>
+            )}
+
+            {whFeedback && (
+              <div
+                className={whFeedback.tipo === 'erro' ? 'admin-alerta-erro' : 'admin-alerta-sucesso'}
+                role="status"
+              >
+                <span>{whFeedback.texto}</span>
+              </div>
+            )}
+
+            {/* Pré-visualização somente leitura de Embeds salvos */}
+            <div className="embed-salvos-bloco">
+              <div className="embed-salvos-topo">
+                <h3>Embeds salvos ({listaEmbeds.length})</h3>
+                {!botConnected && (
+                  <span className="pill-meta">
+                    Bot offline: rascunhos salvos e webhooks com URL direta funcionam normalmente
+                  </span>
+                )}
+              </div>
+
+              {listaEmbeds.length === 0 ? (
+                <div className="admin-punicoes-vazio">
+                  Nenhum embed salvo ainda. Clique em <strong>+ Novo Embed</strong> para criar o primeiro.
+                </div>
+              ) : (
+                <div className="embed-readonly-grid">
+                  <div className="embed-readonly-lista" aria-label="Lista de embeds salvos">
+                    {listaEmbeds.map((item) => {
+                      const selecionado = embedVisualizado?.id === item.id;
+                      const publicado = Boolean(item.lastDelivery?.messageId);
+                      const canalPub = item.lastDelivery?.channelId
+                        ? listaCanais.find((c) => c.id === item.lastDelivery.channelId)
+                        : null;
+                      const thId = item.lastDelivery?.threadId || item.threadId || '';
+                      const thPub = thId ? listaThreads.find((t) => t.id === thId) : null;
+
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className={`embed-salvo-chip ${selecionado ? 'selecionado' : ''}`}
+                          onClick={() => setEmbedPreviewId(item.id)}
+                        >
+                          <span
+                            className="embed-salvo-cor"
+                            style={{ background: item.embed?.color || '#9333ea' }}
+                            aria-hidden="true"
+                          />
+                          <div className="embed-salvo-texto">
+                            <strong>{item.name}</strong>
+                            <span>
+                              {item.sendMode === 'webhook' ? 'Webhook' : 'Bot'} •{' '}
+                              {publicado
+                                ? canalPub
+                                  ? `Publicado em #${canalPub.name}${thId ? ` › ${thPub ? thPub.name : `tópico ${thId}`}` : ''}`
+                                  : thId
+                                    ? `Publicado em tópico ${thPub ? thPub.name : thId}`
+                                    : 'Publicado'
+                                : 'Rascunho'}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {embedVisualizado && (() => {
+                    const chPrev = (embedVisualizado.lastDelivery?.channelId || embedVisualizado.channelId)
+                      ? listaCanais.find(
+                          (c) => c.id === (embedVisualizado.lastDelivery?.channelId || embedVisualizado.channelId)
+                        )
+                      : null;
+                    const thPrevId = embedVisualizado.lastDelivery?.threadId || embedVisualizado.threadId || '';
+                    const thPrev = thPrevId ? listaThreads.find((t) => t.id === thPrevId) : null;
+                    const publicadoPrev = Boolean(embedVisualizado.lastDelivery?.messageId);
+
+                    return (
+                      <div className="embed-readonly-preview-col">
+                        <div className="embed-readonly-preview-barra">
+                          <div className="embed-readonly-preview-info">
+                            <strong>{embedVisualizado.name}</strong>
+                            <span>
+                              {embedVisualizado.sendMode === 'webhook'
+                                ? `Webhook (${embedVisualizado.webhookName || 'Midiri SMP'})`
+                                : 'MidiriBOT'}
+                              {chPrev ? ` • #${chPrev.name}` : ''}
+                              {thPrevId ? ` › ${thPrev ? thPrev.name : `Tópico ${thPrevId}`}` : ''}
+                              {' • '}
+                              {publicadoPrev ? 'Publicado no Discord' : 'Rascunho'}
+                            </span>
+                          </div>
+
+                          <button
+                            type="button"
+                            className="btn-admin-salvar"
+                            onClick={() => abrirEdicaoEmbed(embedVisualizado)}
+                          >
+                            Editar
+                          </button>
+                        </div>
+
+                        <DiscordMessagePreview
+                          titleHeader="Pré-visualização (somente leitura)"
+                          headerMeta={embedVisualizado.sendMode === 'webhook' ? 'Webhook' : 'MidiriBOT'}
+                          sendMode={embedVisualizado.sendMode}
+                          webhookName={embedVisualizado.webhookName}
+                          webhookAvatarUrl={embedVisualizado.webhookAvatarUrl}
+                          content={embedVisualizado.content}
+                          embed={embedVisualizado.embed}
+                          channels={listaCanais}
+                          timestampLabel={
+                            embedVisualizado.lastDelivery?.sentAt
+                              ? formatarDataCurta(embedVisualizado.lastDelivery.sentAt)
+                              : 'Rascunho'
+                          }
+                          emptyHint="Este rascunho ainda está vazio. Clique em Editar para preenchê-lo."
+                          requireEmbedOrContent="either"
+                        />
+                      </div>
+                    );
+                  })()}
+                </div>
               )}
             </div>
-          </div>
-        ) : (
-          <div className="embed-foco-barra">
-            <div className="embed-foco-esquerda">
-              <button
-                type="button"
-                className="btn-admin-secundario embed-btn-voltar"
-                onClick={sairModoFoco}
-                disabled={salvando || publicando || excluindo}
-              >
-                ← Voltar
-              </button>
-              <div className="embed-foco-titulo">
-                <strong>{form.name.trim() || 'Editando embed'}</strong>
-                <span className={`pill-meta ${jaPublicado ? 'publicado' : ''}`}>
-                  {jaPublicado ? 'Publicado no Discord' : 'Rascunho'}
-                </span>
-              </div>
-            </div>
 
-            <div className="admin-form-acoes">
-              <button
-                type="button"
-                className="btn-admin-secundario"
-                onClick={() => handleSalvarEmbed('rascunho')}
-                disabled={salvando || publicando}
-              >
-                {salvando ? 'Salvando...' : 'Salvar rascunho'}
-              </button>
-              <button
-                type="button"
-                className="btn-admin-salvar"
-                onClick={() => handleSalvarEmbed('salvar')}
-                disabled={salvando || publicando}
-              >
-                {salvando ? 'Salvando...' : 'Salvar'}
-              </button>
+            {/* Pré-visualização somente leitura de Webhooks salvos */}
+            <div className="embed-salvos-bloco">
+              <div className="embed-salvos-topo">
+                <h3>Webhooks salvos ({listaWebhooks.length})</h3>
+                <span className="pill-meta">Perfis reutilizáveis nos embeds e agendamentos</span>
+              </div>
+
+              {listaWebhooks.length === 0 ? (
+                <div className="admin-punicoes-vazio">
+                  Nenhum webhook salvo ainda. Clique em <strong>+ Novo Webhook</strong> ou{' '}
+                  <strong>Webhooks em lote</strong> para cadastrar.
+                </div>
+              ) : (
+                <div className="embed-readonly-grid">
+                  <div className="embed-readonly-lista" aria-label="Lista de webhooks salvos">
+                    {listaWebhooks.map((wh) => {
+                      const selecionado = webhookVisualizado?.id === wh.id;
+                      const ch = wh.channelId ? listaCanais.find((c) => c.id === wh.channelId) : null;
+                      const th = wh.threadId ? listaThreads.find((t) => t.id === wh.threadId) : null;
+                      return (
+                        <div
+                          key={wh.id}
+                          className={`webhook-preset-card clicavel ${selecionado ? 'selecionado' : ''}`}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => setWebhookPreviewId(wh.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setWebhookPreviewId(wh.id);
+                            }
+                          }}
+                        >
+                          <div className="webhook-preset-info">
+                            {wh.avatarUrl ? (
+                              <img src={wh.avatarUrl} alt="" className="webhook-preset-avatar" />
+                            ) : (
+                              <div className="webhook-preset-avatar fallback" aria-hidden="true">
+                                {(wh.name || 'W')[0].toUpperCase()}
+                              </div>
+                            )}
+                            <div className="webhook-preset-texto">
+                              <strong>{wh.name}</strong>
+                              <span>
+                                {ch ? `#${ch.name}` : wh.channelId ? `ID ${wh.channelId}` : 'Sem canal fixo'}
+                                {wh.threadId ? ` • Tópico ${th ? th.name : wh.threadId}` : ''}
+                                {wh.webhookUrl ? ' • URL customizada' : ' • Automático no canal'}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="webhook-preset-acoes">
+                            <button
+                              type="button"
+                              className="btn-admin-secundario"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                abrirEdicaoWebhook(wh);
+                              }}
+                            >
+                              Editar
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {webhookVisualizado && (() => {
+                    const chWh = webhookVisualizado.channelId
+                      ? listaCanais.find((c) => c.id === webhookVisualizado.channelId) || null
+                      : null;
+                    const thWh = webhookVisualizado.threadId
+                      ? listaThreads.find((t) => t.id === webhookVisualizado.threadId) || null
+                      : null;
+                    const destinoWhTexto = chWh
+                      ? `#${chWh.name}${webhookVisualizado.threadId ? ` → ${thWh ? thWh.name : `tópico ${webhookVisualizado.threadId}`}` : ''}`
+                      : webhookVisualizado.threadId
+                        ? `Tópico ${thWh ? thWh.name : webhookVisualizado.threadId}`
+                        : webhookVisualizado.webhookUrl
+                          ? 'URL customizada'
+                          : 'Canal definido no embed';
+
+                    return (
+                      <div className="embed-readonly-preview-col">
+                        <div className="embed-readonly-preview-barra">
+                          <div className="embed-readonly-preview-info">
+                            <strong>{webhookVisualizado.name}</strong>
+                            <span>{destinoWhTexto}</span>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn-admin-salvar"
+                            onClick={() => abrirEdicaoWebhook(webhookVisualizado)}
+                          >
+                            Editar
+                          </button>
+                        </div>
+
+                        <div
+                          className="webhook-preview-box"
+                          aria-label="Pré-visualização somente leitura do webhook"
+                        >
+                          <div className="embed-preview-cabecalho">
+                            <h4>Pré-visualização do Webhook</h4>
+                            <span className="pill-meta">{destinoWhTexto}</span>
+                          </div>
+
+                          <div className="discord-preview-canvas">
+                            <div className="discord-preview-msg-topo">
+                              {webhookVisualizado.avatarUrl &&
+                              whAvatarErroUrl !== webhookVisualizado.avatarUrl ? (
+                                <img
+                                  src={webhookVisualizado.avatarUrl}
+                                  alt={webhookVisualizado.name}
+                                  className="discord-preview-avatar"
+                                  onError={() => setWhAvatarErroUrl(webhookVisualizado.avatarUrl)}
+                                />
+                              ) : (
+                                <img
+                                  src="/midiri-logo.png"
+                                  alt=""
+                                  className="discord-preview-avatar"
+                                />
+                              )}
+                              <div className="discord-preview-autor-linha">
+                                <strong>{webhookVisualizado.name}</strong>
+                                <span className="discord-app-tag">APP</span>
+                                <span className="discord-preview-hora">Hoje às agora</span>
+                              </div>
+                            </div>
+
+                            <div className="discord-preview-content">
+                              Perfil pronto para uso nos embeds e mensagens programadas com o nome{' '}
+                              <strong>{webhookVisualizado.name}</strong>.
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
             </div>
-          </div>
+          </>
         )}
 
-        {/* Gerenciador de Webhooks Salvos (apenas fora do modo foco) */}
-        {!modoFoco && whPainelAberto && (
+        {/* Página dedicada para edição/cadastro de Webhooks */}
+        {vista === 'editar-webhook' && (
           <div className="webhook-manager-card">
-            <div className="embed-grupo-header">
-              <div>
-                <h3>Webhooks Salvos ({listaWebhooks.length})</h3>
-                <p className="admin-campo-desc">
-                  Salve perfis de webhook individualmente ou em lote para puxar rapidamente ao criar
-                  embeds — sem que edições pontuais alterem o perfil salvo.
-                </p>
+            <div className="embed-foco-barra">
+              <div className="embed-foco-esquerda">
+                <button
+                  type="button"
+                  className="btn-admin-secundario embed-btn-voltar"
+                  onClick={voltarParaListagem}
+                  disabled={salvandoWh || salvandoLoteWh}
+                >
+                  ← Voltar
+                </button>
+                <div className="embed-foco-titulo">
+                  <strong>
+                    {whModoCadastro === 'lote'
+                      ? 'Cadastrar Webhooks em Lote'
+                      : whForm.id
+                        ? `Editando Webhook: ${whForm.name || 'Webhook'}`
+                        : 'Novo Webhook'}
+                  </strong>
+                </div>
               </div>
+
               <div className="admin-form-acoes">
                 <div className="embed-modo-switch" role="tablist" aria-label="Modo de cadastro de webhooks">
                   <button
@@ -939,14 +1213,25 @@ export default function EmbedBuilder({
                     Cadastrar em lote
                   </button>
                 </div>
+
                 {whModoCadastro === 'individual' && whForm.id && (
-                  <button
-                    type="button"
-                    className="btn-admin-secundario"
-                    onClick={() => setWhForm(criarWebhookVazio())}
-                  >
-                    + Novo Webhook
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className="btn-admin-secundario"
+                      onClick={() => setWhForm(criarWebhookVazio())}
+                    >
+                      + Novo Webhook
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-admin-sair"
+                      disabled={removendoWhId === whForm.id}
+                      onClick={() => handleExcluirWebhook(whForm.id)}
+                    >
+                      {removendoWhId === whForm.id ? 'Excluindo...' : 'Excluir webhook'}
+                    </button>
+                  </>
                 )}
               </div>
             </div>
@@ -957,73 +1242,6 @@ export default function EmbedBuilder({
                 role="status"
               >
                 <span>{whFeedback.texto}</span>
-              </div>
-            )}
-
-            {listaWebhooks.length > 0 && (
-              <div className="webhook-presets-grid">
-                {listaWebhooks.map((wh) => {
-                  const ch = wh.channelId ? listaCanais.find((c) => c.id === wh.channelId) : null;
-                  const th = wh.threadId ? listaThreads.find((t) => t.id === wh.threadId) : null;
-                  return (
-                    <div key={wh.id} className="webhook-preset-card">
-                      <div className="webhook-preset-info">
-                        {wh.avatarUrl ? (
-                          <img src={wh.avatarUrl} alt="" className="webhook-preset-avatar" />
-                        ) : (
-                          <div className="webhook-preset-avatar fallback" aria-hidden="true">
-                            {(wh.name || 'W')[0].toUpperCase()}
-                          </div>
-                        )}
-                        <div className="webhook-preset-texto">
-                          <strong>{wh.name}</strong>
-                          <span>
-                            {ch ? `#${ch.name}` : wh.channelId ? `ID ${wh.channelId}` : 'Sem canal fixo'}
-                            {wh.threadId ? ` • Tópico ${th ? th.name : wh.threadId}` : ''}
-                            {wh.webhookUrl ? ' • URL customizada' : ' • Automático no canal'}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="webhook-preset-acoes">
-                        <button
-                          type="button"
-                          className="btn-field-mini"
-                          title="Usar neste embed"
-                          onClick={() => aplicarWebhookSalvoNoEmbed(wh.id)}
-                        >
-                          Usar
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-field-mini"
-                          title="Editar webhook salvo"
-                          onClick={() => {
-                            setWhModoCadastro('individual');
-                            setWhForm({
-                              id: wh.id,
-                              name: wh.name || '',
-                              avatarUrl: wh.avatarUrl || '',
-                              channelId: wh.channelId || '',
-                              threadId: wh.threadId || '',
-                              webhookUrl: wh.webhookUrl || '',
-                            });
-                          }}
-                        >
-                          ✎
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-field-mini danger"
-                          title="Excluir webhook salvo"
-                          disabled={removendoWhId === wh.id}
-                          onClick={() => handleExcluirWebhook(wh.id)}
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
               </div>
             )}
 
@@ -1315,78 +1533,58 @@ export default function EmbedBuilder({
           </div>
         )}
 
-        {feedback && (
-          <div
-            className={feedback.tipo === 'erro' ? 'admin-alerta-erro' : 'admin-alerta-sucesso'}
-            role="status"
-          >
-            <span>{feedback.texto}</span>
-          </div>
-        )}
+        {/* Página dedicada para edição/criação de Embed */}
+        {vista === 'editar-embed' && (
+          <>
+            <div className="embed-foco-barra">
+              <div className="embed-foco-esquerda">
+                <button
+                  type="button"
+                  className="btn-admin-secundario embed-btn-voltar"
+                  onClick={voltarParaListagem}
+                  disabled={salvando || publicando || excluindo}
+                >
+                  ← Voltar
+                </button>
+                <div className="embed-foco-titulo">
+                  <strong>{form.name.trim() || (form.id ? 'Editando embed' : 'Novo embed')}</strong>
+                  <span className={`pill-meta ${jaPublicado ? 'publicado' : ''}`}>
+                    {jaPublicado ? 'Publicado no Discord' : 'Rascunho'}
+                  </span>
+                </div>
+              </div>
 
-        {/* Barra de Embeds Salvos (oculta ao abrir um embed em modo foco) */}
-        {!modoFoco && (
-          <div className="embed-salvos-bloco">
-            <div className="embed-salvos-topo">
-              <h3>Embeds salvos ({listaEmbeds.length})</h3>
-              {!botConnected && (
-                <span className="pill-meta">
-                  Bot offline: rascunhos funcionam e URLs de Webhook com thread_id enviam direto
-                </span>
-              )}
+              <div className="admin-form-acoes">
+                <button
+                  type="button"
+                  className="btn-admin-secundario"
+                  onClick={() => handleSalvarEmbed('rascunho')}
+                  disabled={salvando || publicando}
+                >
+                  {salvando ? 'Salvando...' : 'Salvar rascunho'}
+                </button>
+                <button
+                  type="button"
+                  className="btn-admin-salvar"
+                  onClick={() => handleSalvarEmbed('salvar')}
+                  disabled={salvando || publicando}
+                >
+                  {salvando ? 'Salvando...' : 'Salvar'}
+                </button>
+              </div>
             </div>
 
-            {listaEmbeds.length === 0 ? (
-              <div className="admin-punicoes-vazio">
-                Nenhum embed salvo ainda. Configure abaixo e clique em{' '}
-                <strong>Salvar rascunho</strong> ou <strong>Enviar no Discord</strong>.
-              </div>
-            ) : (
-              <div className="embed-salvos-lista">
-                {listaEmbeds.map((item) => {
-                  const selecionado = item.id === form.id;
-                  const publicado = Boolean(item.lastDelivery?.messageId);
-                  const canalPub = item.lastDelivery?.channelId
-                    ? listaCanais.find((c) => c.id === item.lastDelivery.channelId)
-                    : null;
-                  const thId = item.lastDelivery?.threadId || item.threadId || '';
-                  const thPub = thId ? listaThreads.find((t) => t.id === thId) : null;
-
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`embed-salvo-chip ${selecionado ? 'selecionado' : ''}`}
-                      onClick={() => selecionarEmbedSalvo(item)}
-                    >
-                      <span
-                        className="embed-salvo-cor"
-                        style={{ background: item.embed?.color || '#9333ea' }}
-                        aria-hidden="true"
-                      />
-                      <div className="embed-salvo-texto">
-                        <strong>{item.name}</strong>
-                        <span>
-                          {item.sendMode === 'webhook' ? 'Webhook' : 'Bot'} •{' '}
-                          {publicado
-                            ? canalPub
-                              ? `Publicado em #${canalPub.name}${thId ? ` › ${thPub ? thPub.name : `tópico ${thId}`}` : ''}`
-                              : thId
-                                ? `Publicado em tópico ${thPub ? thPub.name : thId}`
-                                : 'Publicado'
-                            : 'Rascunho'}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
+            {feedback && (
+              <div
+                className={feedback.tipo === 'erro' ? 'admin-alerta-erro' : 'admin-alerta-sucesso'}
+                role="status"
+              >
+                <span>{feedback.texto}</span>
               </div>
             )}
-          </div>
-        )}
 
-        {/* Editor + Pré-visualização estilo Discord */}
-        <div className={`embed-studio-grid ${mostrarBotaoFlutuante ? 'com-flutuante' : ''}`}>
+            {/* Editor + Pré-visualização estilo Discord */}
+            <div className={`embed-studio-grid ${mostrarBotaoFlutuante ? 'com-flutuante' : ''}`}>
           <div className="embed-editor-coluna">
             {/* Bloco 1: Identificação e Destino */}
             <div className="embed-editor-grupo">
@@ -1507,15 +1705,6 @@ export default function EmbedBuilder({
                         >
                           {inlineWhAberto ? 'Fechar criação rápida' : '+ Criar e salvar novo webhook'}
                         </button>
-                        {!modoFoco && (
-                          <button
-                            type="button"
-                            className="btn-admin-link"
-                            onClick={() => setWhPainelAberto(true)}
-                          >
-                            Gerenciar todos
-                          </button>
-                        )}
                       </div>
                     </div>
 
@@ -1976,137 +2165,27 @@ export default function EmbedBuilder({
 
           {/* Pré-visualização estilo Discord */}
           <aside className="embed-preview-coluna" aria-label="Pré-visualização do embed no Discord">
-            <div className="embed-preview-sticky">
-              <div className="embed-preview-cabecalho">
-                <h4>Pré-visualização (Discord)</h4>
-                <span className="pill-meta">
-                  {form.sendMode === 'webhook' ? 'Webhook' : 'MidiriBOT'}
-                  {form.threadId.trim()
-                    ? ` • ${threadSelecionadaForm ? threadSelecionadaForm.name : `Tópico ${form.threadId.trim()}`}`
-                    : ''}
-                </span>
-              </div>
-
-              <div className="discord-preview-canvas">
-                <div className="discord-preview-msg-topo">
-                  {form.sendMode === 'webhook' && form.webhookAvatarUrl ? (
-                    <img
-                      src={form.webhookAvatarUrl}
-                      alt=""
-                      className="discord-preview-avatar"
-                    />
-                  ) : (
-                    <img
-                      src="/midiri-logo.png"
-                      alt=""
-                      className="discord-preview-avatar"
-                    />
-                  )}
-                  <div className="discord-preview-autor-linha">
-                    <strong>
-                      {form.sendMode === 'webhook'
-                        ? form.webhookName.trim() || 'Midiri SMP'
-                        : 'MidiriBOT'}
-                    </strong>
-                    <span className="discord-app-tag">APP</span>
-                    <span className="discord-preview-hora">Hoje às agora</span>
-                  </div>
-                </div>
-
-                {form.content.trim() && (
-                  <div className="discord-preview-content">
-                    {renderDiscordPreviewText(form.content, listaCanais)}
-                  </div>
-                )}
-
-                {temPreviewEmbed ? (
-                  <div
-                    className="discord-embed-card"
-                    style={{
-                      borderLeftColor: /^#[0-9a-fA-F]{6}$/.test(emb.color)
-                        ? emb.color
-                        : '#9333ea',
-                    }}
-                  >
-                    <div className="discord-embed-body-row">
-                      <div className="discord-embed-main">
-                        {emb.authorName.trim() && (
-                          <div className="discord-embed-author">
-                            {emb.authorIconUrl.trim() && (
-                              <img src={emb.authorIconUrl} alt="" className="discord-embed-author-icon" />
-                            )}
-                            <span>{emb.authorName}</span>
-                          </div>
-                        )}
-
-                        {emb.title.trim() && (
-                          <div className="discord-embed-title">
-                            {emb.url.trim() ? (
-                              <a href={emb.url} target="_blank" rel="noreferrer">
-                                {emb.title}
-                              </a>
-                            ) : (
-                              emb.title
-                            )}
-                          </div>
-                        )}
-
-                        {emb.description.trim() && (
-                          <div className="discord-embed-desc">
-                            {renderDiscordPreviewText(emb.description, listaCanais)}
-                          </div>
-                        )}
-
-                        {emb.fields.length > 0 && (
-                          <div className="discord-embed-fields">
-                            {emb.fields.map((f, i) => (
-                              <div
-                                key={i}
-                                className={`discord-embed-field ${f.inline ? 'inline' : ''}`}
-                              >
-                                <div className="discord-embed-field-name">
-                                  {f.name.trim() || '\u200b'}
-                                </div>
-                                <div className="discord-embed-field-value">
-                                  {renderDiscordPreviewText(f.value.trim() || '\u200b', listaCanais)}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      {emb.thumbnailUrl.trim() && (
-                        <img src={emb.thumbnailUrl} alt="" className="discord-embed-thumb" />
-                      )}
-                    </div>
-
-                    {emb.imageUrl.trim() && (
-                      <img src={emb.imageUrl} alt="" className="discord-embed-image" />
-                    )}
-
-                    {(emb.footerText.trim() || emb.timestamp) && (
-                      <div className="discord-embed-footer">
-                        {emb.footerIconUrl.trim() && (
-                          <img src={emb.footerIconUrl} alt="" className="discord-embed-footer-icon" />
-                        )}
-                        <span>
-                          {emb.footerText.trim()}
-                          {emb.footerText.trim() && emb.timestamp ? ' • ' : ''}
-                          {emb.timestamp ? 'Hoje' : ''}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="discord-preview-vazio">
-                    Preencha os campos ao lado para visualizar o embed em tempo real.
-                  </div>
-                )}
-              </div>
-            </div>
+            <DiscordMessagePreview
+              titleHeader="Pré-visualização (Discord)"
+              headerMeta={`${form.sendMode === 'webhook' ? 'Webhook' : 'MidiriBOT'}${
+                form.threadId.trim()
+                  ? ` • ${threadSelecionadaForm ? threadSelecionadaForm.name : `Tópico ${form.threadId.trim()}`}`
+                  : ''
+              }`}
+              sendMode={form.sendMode}
+              webhookName={form.webhookName}
+              webhookAvatarUrl={form.webhookAvatarUrl}
+              content={form.content}
+              embed={emb}
+              channels={listaCanais}
+              timestampLabel="Hoje às agora"
+              emptyHint="Preencha os campos ao lado para visualizar o embed em tempo real."
+              requireEmbedOrContent="embedOnly"
+            />
           </aside>
         </div>
+          </>
+        )}
       </section>
 
       {/* Botão fixo e modais renderizados fora do stacking context do <main> */}

@@ -706,6 +706,282 @@ export function sanitizeEmbedRecord(raw, existingRecord = null) {
   };
 }
 
+const SAO_PAULO_TIMEZONE = 'America/Sao_Paulo';
+const SCHEDULED_STATUSES = new Set(['pendente', 'enviada', 'erro']);
+const ISO_TIME_HM_RE = /^(\d{2}):(\d{2})(?::(\d{2}))?$/;
+
+function getTimeZoneOffsetMs(timeZone, utcMs) {
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  });
+  const parts = {};
+  for (const part of formatter.formatToParts(new Date(utcMs))) {
+    if (part.type !== 'literal') {
+      parts[part.type] = Number(part.value);
+    }
+  }
+  const asUtcMs = Date.UTC(
+    parts.year,
+    (parts.month || 1) - 1,
+    parts.day || 1,
+    parts.hour === 24 ? 0 : parts.hour || 0,
+    parts.minute || 0,
+    parts.second || 0
+  );
+  return asUtcMs - utcMs;
+}
+
+export function parseBrasiliaDateTimeToUtcIso(dateStr, timeStr) {
+  const dStr = typeof dateStr === 'string' ? dateStr.trim() : '';
+  const tStr = typeof timeStr === 'string' ? timeStr.trim() : '';
+  if (!ISO_DATE_RE.test(dStr)) {
+    throw Object.assign(new Error('Data do agendamento inválida. Use o formato AAAA-MM-DD.'), {
+      statusCode: 400,
+    });
+  }
+  const timeMatch = ISO_TIME_HM_RE.exec(tStr);
+  if (!timeMatch) {
+    throw Object.assign(new Error('Horário do agendamento inválido. Use o formato HH:MM.'), {
+      statusCode: 400,
+    });
+  }
+  const [year, month, day] = dStr.split('-').map(Number);
+  const hour = Number(timeMatch[1]);
+  const minute = Number(timeMatch[2]);
+  const second = Number(timeMatch[3] || 0);
+
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
+    throw Object.assign(new Error('Data ou horário do agendamento fora do intervalo válido.'), {
+      statusCode: 400,
+    });
+  }
+  const checkUtc = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+  if (
+    checkUtc.getUTCFullYear() !== year ||
+    checkUtc.getUTCMonth() !== month - 1 ||
+    checkUtc.getUTCDate() !== day
+  ) {
+    throw Object.assign(new Error('Data do agendamento inexistente no calendário.'), {
+      statusCode: 400,
+    });
+  }
+
+  const targetWallMs = Date.UTC(year, month - 1, day, hour, minute, second);
+  const guessMs = targetWallMs - getTimeZoneOffsetMs(SAO_PAULO_TIMEZONE, targetWallMs);
+  const exactUtcMs = targetWallMs - getTimeZoneOffsetMs(SAO_PAULO_TIMEZONE, guessMs);
+  return new Date(exactUtcMs).toISOString();
+}
+
+export function hasEmbedContent(embedObj) {
+  if (!embedObj || typeof embedObj !== 'object') return false;
+  const hasFields =
+    Array.isArray(embedObj.fields) &&
+    embedObj.fields.some((f) => Boolean(cleanText(f?.name, 256) || cleanText(f?.value, 1024)));
+  return Boolean(
+    cleanText(embedObj.title, 256) ||
+      cleanText(embedObj.description, 4096, true) ||
+      cleanText(embedObj.authorName, 256) ||
+      cleanHttpUrl(embedObj.thumbnailUrl) ||
+      cleanHttpUrl(embedObj.imageUrl) ||
+      cleanText(embedObj.footerText, 2048) ||
+      hasFields
+  );
+}
+
+export function sanitizeScheduledMessageRecord(raw, existingRecord = null, options = {}) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw Object.assign(new Error('Dados da mensagem programada inválidos.'), { statusCode: 400 });
+  }
+
+  const nowMs = Number.isFinite(options?.nowMs) ? options.nowMs : Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+
+  const rawId = typeof raw.id === 'string' ? raw.id.trim() : '';
+  const id = EMBED_ID_RE.test(rawId)
+    ? rawId
+    : `sch_${crypto.randomBytes(5).toString('hex')}`;
+
+  if (options?.fromAdmin && existingRecord && existingRecord.status && existingRecord.status !== 'pendente') {
+    throw Object.assign(
+      new Error('Apenas mensagens com status pendente podem ser editadas.'),
+      { statusCode: 400 }
+    );
+  }
+
+  const name = cleanText(raw.name, 80);
+  const sendMode = String(raw.sendMode || '').trim().toLowerCase() === 'webhook' ? 'webhook' : 'bot';
+  const rawChannel =
+    raw.channelId === null || raw.channelId === undefined ? '' : String(raw.channelId).trim();
+  const channelId = SNOWFLAKE_RE.test(rawChannel) ? rawChannel : null;
+
+  const rawThread =
+    raw.threadId !== undefined
+      ? raw.threadId
+      : raw.thread_id !== undefined
+        ? raw.thread_id
+        : '';
+  const rawThreadText = rawThread === null || rawThread === undefined ? '' : String(rawThread).trim();
+  if (rawThreadText && !SNOWFLAKE_RE.test(rawThreadText)) {
+    throw Object.assign(
+      new Error('ID do tópico (thread_id) inválido. Informe apenas números (15 a 22 dígitos).'),
+      { statusCode: 400 }
+    );
+  }
+
+  const rawWebhookUrlText = cleanText(raw.webhookUrl, 500);
+  if (rawWebhookUrlText && !DISCORD_WEBHOOK_URL_RE.test(rawWebhookUrlText)) {
+    throw Object.assign(
+      new Error('URL de Webhook inválida. Use uma URL oficial https://discord.com/api/webhooks/...'),
+      { statusCode: 400 }
+    );
+  }
+  const webhookUrl = cleanWebhookUrl(rawWebhookUrlText);
+  const threadId =
+    (rawThreadText && SNOWFLAKE_RE.test(rawThreadText) ? rawThreadText : null) ||
+    extractThreadIdFromWebhookUrl(rawWebhookUrlText);
+
+  const rawWhId = typeof raw.webhookId === 'string' ? raw.webhookId.trim() : '';
+  const webhookId = EMBED_ID_RE.test(rawWhId) ? rawWhId : null;
+  const webhookName = cleanText(raw.webhookName, 80) || 'Midiri SMP';
+  const webhookAvatarUrl = cleanHttpUrl(raw.webhookAvatarUrl);
+  const content = cleanText(raw.content, 2000, true);
+
+  const rawEmbed = raw.embed && typeof raw.embed === 'object' ? raw.embed : {};
+  const fields = [];
+  if (Array.isArray(rawEmbed.fields)) {
+    for (const item of rawEmbed.fields.slice(0, 25)) {
+      if (!item || typeof item !== 'object') continue;
+      const fName = cleanText(item.name, 256);
+      const fValue = cleanText(item.value, 1024, true);
+      if (!fName && !fValue) continue;
+      fields.push({
+        name: fName || '\u200b',
+        value: fValue || '\u200b',
+        inline: Boolean(item.inline),
+      });
+    }
+  }
+
+  const embed = {
+    title: cleanText(rawEmbed.title, 256),
+    url: cleanHttpUrl(rawEmbed.url),
+    description: cleanText(rawEmbed.description, 4096, true),
+    color: cleanHexColor(rawEmbed.color, '#9333ea'),
+    authorName: cleanText(rawEmbed.authorName, 256),
+    authorIconUrl: cleanHttpUrl(rawEmbed.authorIconUrl),
+    authorUrl: cleanHttpUrl(rawEmbed.authorUrl),
+    thumbnailUrl: cleanHttpUrl(rawEmbed.thumbnailUrl),
+    imageUrl: cleanHttpUrl(rawEmbed.imageUrl),
+    footerText: cleanText(rawEmbed.footerText, 2048),
+    footerIconUrl: cleanHttpUrl(rawEmbed.footerIconUrl),
+    timestamp: Boolean(rawEmbed.timestamp),
+    fields,
+  };
+
+  if (!content && !hasEmbedContent(embed)) {
+    throw Object.assign(
+      new Error('Preencha o texto da mensagem ou ao menos um campo da embed antes de agendar.'),
+      { statusCode: 400 }
+    );
+  }
+
+  if (sendMode === 'bot') {
+    if (!channelId && !threadId) {
+      throw Object.assign(
+        new Error('Selecione o canal ou informe o ID do tópico de destino para envio pelo bot.'),
+        { statusCode: 400 }
+      );
+    }
+  } else if (!webhookUrl && !channelId && !threadId) {
+    throw Object.assign(
+      new Error('Selecione um webhook salvo, informe uma URL de webhook ou escolha um canal/tópico.'),
+      { statusCode: 400 }
+    );
+  }
+
+  let scheduledForIso = null;
+  if (
+    typeof raw.scheduledDate === 'string' &&
+    raw.scheduledDate.trim() &&
+    typeof raw.scheduledTime === 'string' &&
+    raw.scheduledTime.trim()
+  ) {
+    scheduledForIso = parseBrasiliaDateTimeToUtcIso(raw.scheduledDate, raw.scheduledTime);
+  } else if (typeof raw.scheduledFor === 'string' && parseTimestampMs(raw.scheduledFor) !== null) {
+    scheduledForIso = new Date(parseTimestampMs(raw.scheduledFor)).toISOString();
+  }
+
+  if (!scheduledForIso) {
+    throw Object.assign(
+      new Error('Informe uma data e horário válidos para o agendamento (Horário de Brasília).'),
+      { statusCode: 400 }
+    );
+  }
+
+  const scheduledForMs = parseTimestampMs(scheduledForIso);
+  const rawStatus = typeof raw.status === 'string' ? raw.status.trim().toLowerCase() : 'pendente';
+  const status = SCHEDULED_STATUSES.has(rawStatus) ? rawStatus : 'pendente';
+
+  if (options?.requireFuture && status === 'pendente' && (scheduledForMs === null || scheduledForMs <= nowMs)) {
+    throw Object.assign(
+      new Error('A data e o horário agendados não podem estar no passado (Horário de Brasília).'),
+      { statusCode: 400 }
+    );
+  }
+
+  const errorMessage = status === 'erro' ? cleanText(raw.errorMessage, 500) : '';
+  const sentAt =
+    status === 'enviada' && typeof raw.sentAt === 'string' && parseTimestampMs(raw.sentAt) !== null
+      ? raw.sentAt
+      : null;
+  const sentMsgIdRaw = raw.sentMessageId ? String(raw.sentMessageId).trim() : '';
+  const sentChIdRaw = raw.sentChannelId ? String(raw.sentChannelId).trim() : '';
+  const sentMessageId = status === 'enviada' && SNOWFLAKE_RE.test(sentMsgIdRaw) ? sentMsgIdRaw : null;
+  const sentChannelId = status === 'enviada' && SNOWFLAKE_RE.test(sentChIdRaw) ? sentChIdRaw : null;
+
+  const createdAt =
+    existingRecord?.createdAt ||
+    (typeof raw.createdAt === 'string' && parseTimestampMs(raw.createdAt) !== null
+      ? raw.createdAt
+      : nowIso);
+  const updatedAt =
+    typeof raw.updatedAt === 'string' && parseTimestampMs(raw.updatedAt) !== null
+      ? raw.updatedAt
+      : nowIso;
+  const updatedBy = cleanText(raw.updatedBy, 80) || 'site';
+
+  return {
+    id,
+    name,
+    sendMode,
+    channelId,
+    threadId,
+    webhookId,
+    webhookName,
+    webhookAvatarUrl,
+    webhookUrl,
+    content,
+    embed,
+    scheduledFor: scheduledForIso,
+    timezone: SAO_PAULO_TIMEZONE,
+    status,
+    errorMessage,
+    sentAt,
+    sentMessageId,
+    sentChannelId,
+    createdAt,
+    updatedAt,
+    updatedBy,
+  };
+}
+
 export function sanitizeWebhookRecord(raw, existingRecord = null) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw Object.assign(new Error('Dados do webhook inválidos.'), { statusCode: 400 });
@@ -998,6 +1274,7 @@ const DEFAULT_TICKET_MESSAGES = {
   noPermissionClose: 'Você não tem permissão para fechar este ticket.',
   noPermissionManage:
     'Apenas membros da equipe ou administradores podem reabrir ou excluir este ticket.',
+  noPermissionOpen: 'Você não possui o cargo necessário para abrir um ticket de **{opcao}**.',
 };
 
 const TICKET_MESSAGE_LIMITS = {
@@ -1011,6 +1288,7 @@ const TICKET_MESSAGE_LIMITS = {
   moduleDisabled: [400, false],
   noPermissionClose: [400, false],
   noPermissionManage: [400, false],
+  noPermissionOpen: [400, false],
 };
 
 const DEFAULT_TICKET_PANEL = {
@@ -1041,6 +1319,7 @@ const DEFAULT_TICKET_PANEL = {
       openFooter: DEFAULT_OPTION_OPEN_FOOTER,
       openColor: '#9333ea',
       staffRoleIds: [],
+      allowedOpenRoleIds: [],
       enabled: true,
     },
   ],
@@ -1119,7 +1398,7 @@ function sanitizeTicketMessages(raw, existing = null) {
   return out;
 }
 
-function sanitizeTicketPanel(raw, existing = null) {
+export function sanitizeTicketPanel(raw, existing = null) {
   const base = existing && typeof existing === 'object' ? existing : DEFAULT_TICKET_PANEL;
   const src = raw && typeof raw === 'object' ? raw : {};
 
@@ -1267,6 +1546,7 @@ function sanitizeTicketPanel(raw, existing = null) {
       openFooter,
       openColor,
       staffRoleIds: sanitizeSnowflakeArray(item.staffRoleIds, 30),
+      allowedOpenRoleIds: sanitizeSnowflakeArray(item.allowedOpenRoleIds, 30),
       enabled: item.enabled !== false,
     });
   }
@@ -1569,6 +1849,8 @@ class BotConfigService {
     this.deletedEmbeds = {};
     this.webhooksMap = new Map();
     this.deletedWebhooks = {};
+    this.scheduledMessagesMap = new Map();
+    this.deletedScheduledMessages = {};
     this.quizQuestions = [];
     this.tickets = sanitizeTicketsSnapshot(null);
     this.botTexts = sanitizeBotTextsState(null);
@@ -1641,6 +1923,9 @@ class BotConfigService {
       if (raw?.webhooks && typeof raw.webhooks === 'object') {
         this.mergeWebhooksState(raw.webhooks);
       }
+      if (raw?.scheduledMessages && typeof raw.scheduledMessages === 'object') {
+        this.mergeScheduledMessagesState(raw.scheduledMessages);
+      }
       if (Array.isArray(raw?.quizQuestions)) {
         this.quizQuestions = sanitizeQuizQuestions(raw.quizQuestions);
       }
@@ -1675,6 +1960,7 @@ class BotConfigService {
           punishments: this.punishments,
           embeds: this.exportEmbedsSyncState(),
           webhooks: this.exportWebhooksSyncState(),
+          scheduledMessages: this.exportScheduledMessagesSyncState(),
           quizQuestions: this.quizQuestions,
           tickets: this.tickets,
           botTexts: this.botTexts,
@@ -1917,6 +2203,140 @@ class BotConfigService {
     return touched;
   }
 
+  listScheduledMessages() {
+    const all = Array.from(this.scheduledMessagesMap.values());
+    const pending = all
+      .filter((item) => item.status === 'pendente')
+      .sort((a, b) => String(a.scheduledFor || '').localeCompare(String(b.scheduledFor || '')));
+    const history = all
+      .filter((item) => item.status !== 'pendente')
+      .sort((a, b) =>
+        String(b.sentAt || b.updatedAt || b.scheduledFor || '').localeCompare(
+          String(a.sentAt || a.updatedAt || a.scheduledFor || '')
+        )
+      );
+    return [...pending, ...history];
+  }
+
+  exportScheduledMessagesSyncState() {
+    return {
+      items: this.listScheduledMessages(),
+      deleted: { ...this.deletedScheduledMessages },
+    };
+  }
+
+  mergeScheduledMessagesState(remoteState) {
+    if (!remoteState || typeof remoteState !== 'object') return false;
+    let touched = false;
+
+    if (remoteState.deleted && typeof remoteState.deleted === 'object') {
+      for (const [rawId, delTs] of Object.entries(remoteState.deleted)) {
+        const sid = String(rawId || '').trim();
+        const delMs = parseTimestampMs(delTs);
+        if (!EMBED_ID_RE.test(sid) || delMs === null) continue;
+        const localItem = this.scheduledMessagesMap.get(sid);
+        const localMs = localItem ? parseTimestampMs(localItem.updatedAt) : null;
+        const localDelMs = parseTimestampMs(this.deletedScheduledMessages[sid]);
+        if (localItem && (localMs === null || delMs >= localMs)) {
+          this.scheduledMessagesMap.delete(sid);
+          this.deletedScheduledMessages[sid] = new Date(delMs).toISOString();
+          touched = true;
+        } else if (!localItem && (localDelMs === null || delMs > localDelMs)) {
+          this.deletedScheduledMessages[sid] = new Date(delMs).toISOString();
+          touched = true;
+        }
+      }
+    }
+
+    if (Array.isArray(remoteState.items)) {
+      for (const rawItem of remoteState.items) {
+        if (!rawItem || typeof rawItem !== 'object') continue;
+        let norm;
+        try {
+          norm = sanitizeScheduledMessageRecord(
+            rawItem,
+            this.scheduledMessagesMap.get(rawItem.id) || null
+          );
+        } catch {
+          continue;
+        }
+        const remMs = parseTimestampMs(norm.updatedAt);
+        if (remMs === null) continue;
+        const localDelMs = parseTimestampMs(this.deletedScheduledMessages[norm.id]);
+        if (localDelMs !== null && localDelMs >= remMs) continue;
+
+        const localItem = this.scheduledMessagesMap.get(norm.id);
+        if (localItem && (localItem.status === 'enviada' || localItem.status === 'erro') && norm.status === 'pendente') {
+          continue;
+        }
+        const localMs = localItem ? parseTimestampMs(localItem.updatedAt) : null;
+        if (!localItem || localMs === null || remMs > localMs) {
+          this.scheduledMessagesMap.set(norm.id, norm);
+          delete this.deletedScheduledMessages[norm.id];
+          touched = true;
+        }
+      }
+    }
+
+    return touched;
+  }
+
+  upsertScheduledMessageFromAdmin(rawScheduled, adminEmail) {
+    const rawId = typeof rawScheduled?.id === 'string' ? rawScheduled.id.trim() : '';
+    const existing = rawId ? this.scheduledMessagesMap.get(rawId) || null : null;
+    const nowIso = new Date().toISOString();
+    const record = sanitizeScheduledMessageRecord(
+      {
+        ...rawScheduled,
+        status: 'pendente',
+        updatedAt: nowIso,
+        updatedBy: `site:${adminEmail}`,
+      },
+      existing,
+      { requireFuture: true, fromAdmin: true }
+    );
+    this.scheduledMessagesMap.set(record.id, record);
+    delete this.deletedScheduledMessages[record.id];
+    this.saveToTempCache();
+
+    this.broadcastToBotSse({
+      type: 'scheduled_messages_update',
+      scheduledMessages: this.exportScheduledMessagesSyncState(),
+      serverTime: nowIso,
+    });
+    this.broadcastToAdminSse({
+      type: 'scheduled_messages_update',
+      scheduledMessages: this.listScheduledMessages(),
+      botStatus: this.getBotStatus(),
+      serverTime: nowIso,
+    });
+    return record;
+  }
+
+  deleteScheduledMessageFromAdmin(scheduledId) {
+    const sid = String(scheduledId || '').trim();
+    if (!EMBED_ID_RE.test(sid)) {
+      throw Object.assign(new Error('ID de agendamento inválido.'), { statusCode: 400 });
+    }
+    const nowIso = new Date().toISOString();
+    const existed = this.scheduledMessagesMap.delete(sid);
+    this.deletedScheduledMessages[sid] = nowIso;
+    this.saveToTempCache();
+
+    this.broadcastToBotSse({
+      type: 'scheduled_messages_update',
+      scheduledMessages: this.exportScheduledMessagesSyncState(),
+      serverTime: nowIso,
+    });
+    this.broadcastToAdminSse({
+      type: 'scheduled_messages_update',
+      scheduledMessages: this.listScheduledMessages(),
+      botStatus: this.getBotStatus(),
+      serverTime: nowIso,
+    });
+    return existed;
+  }
+
   upsertWebhookFromAdmin(rawWebhook, adminEmail) {
     const existing = rawWebhook?.id ? this.webhooksMap.get(String(rawWebhook.id).trim()) || null : null;
     const nowIso = new Date().toISOString();
@@ -2080,6 +2500,7 @@ class BotConfigService {
       punishments: this.punishments,
       embeds: this.listEmbeds(),
       webhooks: this.listWebhooks(),
+      scheduledMessages: this.listScheduledMessages(),
       quizQuestions: this.quizQuestions,
       tickets: this.tickets,
       botTexts: this.botTexts,
@@ -2308,6 +2729,10 @@ class BotConfigService {
             this.mergeWebhooksState(body.webhooks);
           }
 
+          if (body?.scheduledMessages && typeof body.scheduledMessages === 'object') {
+            this.mergeScheduledMessagesState(body.scheduledMessages);
+          }
+
           if (Array.isArray(body?.quizQuestions)) {
             this.quizQuestions = sanitizeQuizQuestions(body.quizQuestions);
           }
@@ -2339,6 +2764,7 @@ class BotConfigService {
             punishments: this.punishments,
             embeds: this.listEmbeds(),
             webhooks: this.listWebhooks(),
+            scheduledMessages: this.listScheduledMessages(),
             quizQuestions: this.quizQuestions,
             tickets: this.tickets,
             botTexts: this.botTexts,
@@ -2351,6 +2777,7 @@ class BotConfigService {
             fields: this.fields,
             embeds: this.exportEmbedsSyncState(),
             webhooks: this.exportWebhooksSyncState(),
+            scheduledMessages: this.exportScheduledMessagesSyncState(),
             ticketPanel: this.tickets?.panel || null,
             botTextOverrides: this.botTexts?.overrides || {},
             changedFromBot,
@@ -2464,6 +2891,7 @@ class BotConfigService {
           fields: this.fields,
           embeds: this.exportEmbedsSyncState(),
           webhooks: this.exportWebhooksSyncState(),
+          scheduledMessages: this.exportScheduledMessagesSyncState(),
           ticketPanel: this.tickets?.panel || null,
           botTextOverrides: this.botTexts?.overrides || {},
           serverTime: this.lastSeenAt,
@@ -2681,6 +3109,63 @@ class BotConfigService {
           sendJson(res, err?.statusCode || 400, {
             ok: false,
             error: err?.message || 'Erro ao remover embed.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/scheduled-messages' && req.method === 'GET') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+      sendJson(res, 200, {
+        ok: true,
+        scheduledMessages: this.listScheduledMessages(),
+      });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/scheduled-messages' && req.method === 'POST') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      readJsonBody(req)
+        .then((body) => {
+          const payload = body?.scheduledMessage || body;
+          const record = this.upsertScheduledMessageFromAdmin(payload, session.email);
+          sendJson(res, 200, {
+            ok: true,
+            scheduledMessage: record,
+            scheduledMessages: this.listScheduledMessages(),
+          });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao agendar mensagem.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/scheduled-messages/delete' && req.method === 'POST') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      readJsonBody(req)
+        .then((body) => {
+          const sid = String(body?.id || body?.scheduledMessageId || '').trim();
+          const removed = this.deleteScheduledMessageFromAdmin(sid);
+          sendJson(res, 200, {
+            ok: true,
+            removed,
+            scheduledMessageId: sid,
+            scheduledMessages: this.listScheduledMessages(),
+          });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao cancelar agendamento.',
           });
         });
       return true;
