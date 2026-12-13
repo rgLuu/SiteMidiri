@@ -22,7 +22,10 @@ export default function BotTextsManager({
   const [feedback, setFeedback] = useState(null);
 
   const itens = useMemo(
-    () => (Array.isArray(botTexts?.items) ? botTexts.items : []),
+    () =>
+      (Array.isArray(botTexts?.items) ? botTexts.items : []).filter(
+        (item) => !String(item?.key || '').startsWith('tickets.') && item?.module !== 'Tickets'
+      ),
     [botTexts]
   );
 

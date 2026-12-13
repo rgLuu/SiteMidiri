@@ -755,9 +755,55 @@ function sanitizeQuizQuestions(rawList) {
   return out;
 }
 
+const DEFAULT_TICKET_MESSAGES = {
+  openedContent: '{usuario} {equipe}',
+  openedTitle: 'Ticket #{numero} — {opcao}',
+  openedMessage: 'Esse é um ticket de **{opcao}**, aguarde a {equipe} para te auxiliar.',
+  openedFooter: 'Aberto por {usuario}',
+  createdReply: '✅ Ticket **#{numero}** criado! Acesse aqui: {canal}',
+  closeConfirmPrompt:
+    'Tem certeza que deseja fechar o ticket **#{numero}**? O canal será renomeado para fechado e usuários normais não poderão mais enviar mensagens.',
+  closedMessage:
+    '🔒 Ticket fechado por {usuario}. Usuários normais não conseguem mais enviar mensagens neste canal.',
+  reopenedMessage:
+    '🔓 Ticket reaberto por {usuario}! Usuários normais podem voltar a enviar mensagens neste canal.',
+  deletingMessage: 'O ticket será apagado em alguns segundos.',
+  maxOpenError: 'Você já possui {limite} ticket(s) aberto(s). Feche um antes de abrir outro.',
+  optionDisabled: 'A opção **{opcao}** está temporariamente pausada pela administração.',
+  moduleDisabled: 'O módulo de Tickets está temporariamente desativado pela administração.',
+  noPermissionClose: 'Você não tem permissão para fechar este ticket.',
+  noPermissionManage:
+    'Apenas membros da equipe ou administradores podem reabrir ou excluir este ticket.',
+};
+
+const OPTIONAL_TICKET_MESSAGE_KEYS = new Set([
+  'openedContent',
+  'openedTitle',
+  'openedMessage',
+  'openedFooter',
+]);
+
+const TICKET_MESSAGE_LIMITS = {
+  openedContent: [2000, true],
+  openedTitle: [256, false],
+  openedMessage: [2000, true],
+  openedFooter: [200, false],
+  createdReply: [500, false],
+  closeConfirmPrompt: [600, true],
+  closedMessage: [1000, true],
+  reopenedMessage: [600, true],
+  deletingMessage: [500, false],
+  maxOpenError: [400, false],
+  optionDisabled: [400, false],
+  moduleDisabled: [400, false],
+  noPermissionClose: [400, false],
+  noPermissionManage: [400, false],
+};
+
 const DEFAULT_TICKET_PANEL = {
   channelId: null,
   messageId: null,
+  content: '',
   title: 'Central de Atendimento — Midiri SMP',
   description:
     'Precisa de ajuda, quer fazer uma denúncia ou tirar alguma dúvida?\nSelecione abaixo a opção correspondente para abrir um ticket privado com a equipe.',
@@ -781,6 +827,7 @@ const DEFAULT_TICKET_PANEL = {
       enabled: true,
     },
   ],
+  messages: { ...DEFAULT_TICKET_MESSAGES },
   updatedAt: null,
   updatedBy: 'default',
 };
@@ -834,6 +881,31 @@ function sanitizeSnowflakeArray(raw, maxItems = 15) {
   return out;
 }
 
+function sanitizeTicketMessages(raw, existing = null) {
+  const base = existing && typeof existing === 'object' ? existing : {};
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const out = {};
+  for (const [key, defaultVal] of Object.entries(DEFAULT_TICKET_MESSAGES)) {
+    const [maxLen, preserveNewlines] = TICKET_MESSAGE_LIMITS[key] || [1000, false];
+    const hasSrc = key in src;
+    const hasBase = key in base;
+    const rawVal = hasSrc ? src[key] : hasBase ? base[key] : defaultVal;
+    const cleaned =
+      typeof rawVal === 'string'
+        ? (preserveNewlines
+            ? rawVal.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim()
+            : rawVal.replace(/\s+/g, ' ').trim()
+          ).slice(0, maxLen)
+        : '';
+    if (OPTIONAL_TICKET_MESSAGE_KEYS.has(key)) {
+      out[key] = !hasSrc && !hasBase ? defaultVal : cleaned;
+    } else {
+      out[key] = cleaned || defaultVal;
+    }
+  }
+  return out;
+}
+
 function sanitizeTicketPanel(raw, existing = null) {
   const base = existing && typeof existing === 'object' ? existing : DEFAULT_TICKET_PANEL;
   const src = raw && typeof raw === 'object' ? raw : {};
@@ -841,6 +913,17 @@ function sanitizeTicketPanel(raw, existing = null) {
   const pickStr = (key, fallback, maxLen, preserveNewlines = false) => {
     const val = key in src ? src[key] : base[key];
     if (typeof val !== 'string') return fallback;
+    const norm = val.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    const clean = preserveNewlines ? norm.trim() : norm.replace(/\s+/g, ' ').trim();
+    return clean.slice(0, maxLen);
+  };
+
+  const pickOptionalStr = (key, fallback, maxLen, preserveNewlines = false) => {
+    const hasSrc = key in src;
+    const hasBase = key in base;
+    if (!hasSrc && !hasBase) return fallback;
+    const val = hasSrc ? src[key] : base[key];
+    if (typeof val !== 'string') return '';
     const norm = val.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
     const clean = preserveNewlines ? norm.trim() : norm.replace(/\s+/g, ' ').trim();
     return clean.slice(0, maxLen);
@@ -908,7 +991,7 @@ function sanitizeTicketPanel(raw, existing = null) {
         typeof item.welcomeMessage === 'string'
           ? item.welcomeMessage.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim().slice(0, 1500)
           : '',
-      staffRoleIds: sanitizeSnowflakeArray(item.staffRoleIds),
+      staffRoleIds: sanitizeSnowflakeArray(item.staffRoleIds, 30),
       enabled: item.enabled !== false,
     });
   }
@@ -919,19 +1002,21 @@ function sanitizeTicketPanel(raw, existing = null) {
   return {
     channelId: pickSnowflake('channelId'),
     messageId: pickSnowflake('messageId'),
-    title: pickStr('title', DEFAULT_TICKET_PANEL.title, 256) || DEFAULT_TICKET_PANEL.title,
-    description: pickStr('description', DEFAULT_TICKET_PANEL.description, 3500, true),
+    content: pickOptionalStr('content', '', 2000, true),
+    title: pickOptionalStr('title', DEFAULT_TICKET_PANEL.title, 256),
+    description: pickOptionalStr('description', DEFAULT_TICKET_PANEL.description, 3500, true),
     color,
     imageUrl,
-    footerText: pickStr('footerText', DEFAULT_TICKET_PANEL.footerText, 200),
+    footerText: pickOptionalStr('footerText', DEFAULT_TICKET_PANEL.footerText, 200),
     selectPlaceholder:
       pickStr('selectPlaceholder', DEFAULT_TICKET_PANEL.selectPlaceholder, 150) ||
       DEFAULT_TICKET_PANEL.selectPlaceholder,
     interactionMode,
     defaultCategoryId: pickSnowflake('defaultCategoryId'),
-    staffRoleIds: sanitizeSnowflakeArray('staffRoleIds' in src ? src.staffRoleIds : base.staffRoleIds),
+    staffRoleIds: [],
     maxOpenPerUser,
     options: options.length > 0 ? options : DEFAULT_TICKET_PANEL.options,
+    messages: sanitizeTicketMessages('messages' in src ? src.messages : null, base.messages),
     updatedAt,
     updatedBy: pickStr('updatedBy', 'default', 80) || 'default',
   };
@@ -1018,9 +1103,14 @@ function sanitizeBotTextsState(raw, existingOverrides = {}) {
       : null;
 
   const mergedOverrides = { ...(existingOverrides || {}) };
+  for (const existingKey of Object.keys(mergedOverrides)) {
+    if (existingKey.startsWith('tickets.')) {
+      delete mergedOverrides[existingKey];
+    }
+  }
   if (src.overrides && typeof src.overrides === 'object') {
     for (const [key, entry] of Object.entries(src.overrides)) {
-      if (!key || !entry || typeof entry !== 'object') continue;
+      if (!key || key.startsWith('tickets.') || !entry || typeof entry !== 'object') continue;
       const remMs = parseTimestampMs(entry.updatedAt);
       const locMs = parseTimestampMs(mergedOverrides[key]?.updatedAt);
       if (remMs !== null && (locMs === null || remMs >= locMs)) {
@@ -1040,7 +1130,7 @@ function sanitizeBotTextsState(raw, existingOverrides = {}) {
     for (const item of src.items.slice(0, 500)) {
       if (!item || typeof item !== 'object') continue;
       const key = typeof item.key === 'string' ? item.key.trim().slice(0, 100) : '';
-      if (!key || seen.has(key)) continue;
+      if (!key || key.startsWith('tickets.') || item.module === 'Tickets' || seen.has(key)) continue;
       seen.add(key);
 
       const defaultText = typeof item.defaultText === 'string' ? item.defaultText.slice(0, 4000) : '';

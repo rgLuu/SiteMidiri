@@ -48,6 +48,157 @@ function iniciaisDoNome(nome) {
   );
 }
 
+const DEFAULT_TICKET_MESSAGES = {
+  openedContent: '{usuario} {equipe}',
+  openedTitle: 'Ticket #{numero} — {opcao}',
+  openedMessage: 'Esse é um ticket de **{opcao}**, aguarde a {equipe} para te auxiliar.',
+  openedFooter: 'Aberto por {usuario}',
+  createdReply: '✅ Ticket **#{numero}** criado! Acesse aqui: {canal}',
+  closeConfirmPrompt:
+    'Tem certeza que deseja fechar o ticket **#{numero}**? O canal será renomeado para fechado e usuários normais não poderão mais enviar mensagens.',
+  closedMessage:
+    '🔒 Ticket fechado por {usuario}. Usuários normais não conseguem mais enviar mensagens neste canal.',
+  reopenedMessage:
+    '🔓 Ticket reaberto por {usuario}! Usuários normais podem voltar a enviar mensagens neste canal.',
+  deletingMessage: 'O ticket será apagado em alguns segundos.',
+  maxOpenError: 'Você já possui {limite} ticket(s) aberto(s). Feche um antes de abrir outro.',
+  optionDisabled: 'A opção **{opcao}** está temporariamente pausada pela administração.',
+  moduleDisabled: 'O módulo de Tickets está temporariamente desativado pela administração.',
+  noPermissionClose: 'Você não tem permissão para fechar este ticket.',
+  noPermissionManage:
+    'Apenas membros da equipe ou administradores podem reabrir ou excluir este ticket.',
+};
+
+const TICKET_OPENING_MESSAGE_FIELDS = [
+  {
+    key: 'openedContent',
+    label: 'Texto fora da embed ao abrir ticket (opcional)',
+    description: 'Enviado fora da embed na primeira mensagem (ideal para menções ou avisos). Deixe vazio para não enviar.',
+    placeholders: ['{usuario}', '{equipe}', '{opcao}', '{categoria}', '{numero}'],
+    multiline: true,
+    maxLength: 2000,
+    allowEmpty: true,
+  },
+  {
+    key: 'openedTitle',
+    label: 'Título da embed ao abrir ticket (opcional)',
+    description: 'Deixe vazio para enviar sem título na embed.',
+    placeholders: ['{numero}', '{opcao}', '{categoria}', '{usuario}'],
+    multiline: false,
+    maxLength: 256,
+    allowEmpty: true,
+  },
+  {
+    key: 'openedMessage',
+    label: 'Descrição da embed ao abrir ticket (opcional)',
+    description: 'Mensagem principal enviada dentro da embed do canal recém-criado. Deixe vazio para omitir.',
+    placeholders: ['{opcao}', '{categoria}', '{equipe}', '{usuario}', '{numero}'],
+    multiline: true,
+    maxLength: 2000,
+    allowEmpty: true,
+  },
+  {
+    key: 'openedFooter',
+    label: 'Rodapé da embed ao abrir ticket (opcional)',
+    description: 'Texto exibido no rodapé da embed de abertura. Deixe vazio para omitir.',
+    placeholders: ['{usuario}', '{numero}', '{opcao}', '{categoria}'],
+    multiline: false,
+    maxLength: 200,
+    allowEmpty: true,
+  },
+];
+
+const TICKET_FLOW_MESSAGE_FIELDS = [
+  {
+    key: 'createdReply',
+    label: 'Resposta privada após criar ticket',
+    description: 'Mensagem efêmera exibida ao jogador com o link do canal criado.',
+    placeholders: ['{numero}', '{canal}', '{opcao}'],
+    multiline: false,
+    maxLength: 500,
+  },
+  {
+    key: 'closeConfirmPrompt',
+    label: 'Confirmação no Discord ao clicar em Fechar Ticket',
+    description: 'Pergunta exibida ao usuário no Discord antes de confirmar o fechamento.',
+    placeholders: ['{numero}', '{opcao}', '{usuario}'],
+    multiline: true,
+    maxLength: 600,
+  },
+  {
+    key: 'closedMessage',
+    label: 'Mensagem de ticket fechado',
+    description: 'Enviada no canal quando o ticket é fechado (junto aos botões Reabrir e Excluir).',
+    placeholders: ['{usuario}', '{numero}', '{motivo}'],
+    multiline: true,
+    maxLength: 1000,
+  },
+  {
+    key: 'reopenedMessage',
+    label: 'Mensagem de ticket reaberto',
+    description: 'Enviada no canal quando alguém reabre o ticket.',
+    placeholders: ['{usuario}', '{numero}'],
+    multiline: true,
+    maxLength: 600,
+  },
+  {
+    key: 'deletingMessage',
+    label: 'Aviso antes de apagar canal do ticket',
+    description: 'Mensagem enviada no canal imediatamente antes da exclusão no Discord.',
+    placeholders: ['{usuario}', '{numero}'],
+    multiline: false,
+    maxLength: 500,
+  },
+  {
+    key: 'maxOpenError',
+    label: 'Erro de limite de tickets abertos',
+    description: 'Aviso exibido quando o jogador atinge o limite simultâneo configurado.',
+    placeholders: ['{limite}'],
+    multiline: false,
+    maxLength: 400,
+  },
+  {
+    key: 'optionDisabled',
+    label: 'Aviso de opção de ticket pausada',
+    description: 'Exibido caso um jogador tente abrir uma categoria temporariamente pausada.',
+    placeholders: ['{opcao}'],
+    multiline: false,
+    maxLength: 400,
+  },
+  {
+    key: 'moduleDisabled',
+    label: 'Aviso de módulo Tickets desativado',
+    description: 'Exibido quando tentam abrir tickets com o módulo desligado.',
+    placeholders: [],
+    multiline: false,
+    maxLength: 400,
+  },
+  {
+    key: 'noPermissionClose',
+    label: 'Sem permissão para fechar ticket',
+    description: 'Exibido quando alguém sem permissão tenta fechar o ticket.',
+    placeholders: [],
+    multiline: false,
+    maxLength: 400,
+  },
+  {
+    key: 'noPermissionManage',
+    label: 'Sem permissão para reabrir ou excluir ticket',
+    description: 'Exibido quando alguém fora da equipe tenta reabrir ou excluir um ticket.',
+    placeholders: [],
+    multiline: false,
+    maxLength: 400,
+  },
+];
+
+function normalizarBuscaCargo(texto) {
+  return String(texto || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
 function criarOpcaoVazia(indice = 1) {
   return {
     id: `opt_${Date.now().toString(36)}_${indice}`,
@@ -59,6 +210,15 @@ function criarOpcaoVazia(indice = 1) {
     staffRoleIds: [],
     enabled: true,
   };
+}
+
+function normalizarMensagensParaEstado(rawMessages) {
+  const src = rawMessages && typeof rawMessages === 'object' ? rawMessages : {};
+  const out = {};
+  for (const [key, fallback] of Object.entries(DEFAULT_TICKET_MESSAGES)) {
+    out[key] = typeof src[key] === 'string' ? src[key] : fallback;
+  }
+  return out;
 }
 
 function normalizarPainelParaEstado(panel) {
@@ -91,19 +251,24 @@ function normalizarPainelParaEstado(panel) {
   return {
     channelId: src.channelId || '',
     messageId: src.messageId || '',
-    title: src.title || 'Central de Atendimento — Midiri SMP',
+    content: typeof src.content === 'string' ? src.content : '',
+    title:
+      typeof src.title === 'string' ? src.title : 'Central de Atendimento — Midiri SMP',
     description:
-      src.description ||
-      'Precisa de ajuda, quer fazer uma denúncia ou tirar alguma dúvida?\nSelecione abaixo a opção correspondente para abrir um ticket privado com a equipe.',
+      typeof src.description === 'string'
+        ? src.description
+        : 'Precisa de ajuda, quer fazer uma denúncia ou tirar alguma dúvida?\nSelecione abaixo a opção correspondente para abrir um ticket privado com a equipe.',
     color: src.color || '#9333ea',
-    imageUrl: src.imageUrl || '',
-    footerText: src.footerText || 'Midiri SMP • Sistema de Tickets',
+    imageUrl: typeof src.imageUrl === 'string' ? src.imageUrl : '',
+    footerText:
+      typeof src.footerText === 'string' ? src.footerText : 'Midiri SMP • Sistema de Tickets',
     selectPlaceholder: src.selectPlaceholder || 'Selecione o motivo do seu ticket...',
     interactionMode: src.interactionMode === 'buttons' ? 'buttons' : 'select',
     defaultCategoryId: src.defaultCategoryId || '',
-    staffRoleIds: Array.isArray(src.staffRoleIds) ? src.staffRoleIds : [],
+    staffRoleIds: [],
     maxOpenPerUser: Number(src.maxOpenPerUser) || 3,
     options: opts,
+    messages: normalizarMensagensParaEstado(src.messages),
   };
 }
 
@@ -124,9 +289,9 @@ export default function TicketsManager({
   const [draftPanelForm, setDraftPanelForm] = useState(null);
   const [salvandoPainel, setSalvandoPainel] = useState(false);
   const [publicandoPainel, setPublicandoPainel] = useState(false);
-  const [ticketParaFechar, setTicketParaFechar] = useState(null);
-  const [ticketParaExcluir, setTicketParaExcluir] = useState(null);
-  const [motivoFechar, setMotivoFechar] = useState('');
+  // Confirmação inline única por vez: null | { tipo: 'fechar' | 'excluir', ticket }
+  const [confirmacaoPendente, setConfirmacaoPendente] = useState(null);
+  const [buscaCargosPorOpcao, setBuscaCargosPorOpcao] = useState({});
   const [acaoTicketId, setAcaoTicketId] = useState('');
   const [alternandoOpcaoId, setAlternandoOpcaoId] = useState('');
   const [feedback, setFeedback] = useState(null);
@@ -250,15 +415,45 @@ export default function TicketsManager({
     atualizarPainel((prev) => ({ ...prev, [campo]: valor }));
   };
 
-  const toggleCargoEquipePadrao = (roleId) => {
-    atualizarPainel((prev) => {
-      const atual = prev.staffRoleIds || [];
-      const existe = atual.includes(roleId);
-      return {
-        ...prev,
-        staffRoleIds: existe ? atual.filter((r) => r !== roleId) : [...atual, roleId],
-      };
-    });
+  const atualizarMensagemTicket = (msgKey, valor) => {
+    atualizarPainel((prev) => ({
+      ...prev,
+      messages: {
+        ...(prev.messages || DEFAULT_TICKET_MESSAGES),
+        [msgKey]: valor,
+      },
+    }));
+  };
+
+  const inserirPlaceholderMensagemTicket = (msgKey, placeholder) => {
+    const atual = String(panelForm.messages?.[msgKey] ?? '');
+    const sep = atual && !atual.endsWith(' ') && !atual.endsWith('\n') ? ' ' : '';
+    atualizarMensagemTicket(msgKey, `${atual}${sep}${placeholder}`);
+  };
+
+  const toggleCargoOpcao = (idx, roleId) => {
+    atualizarPainel((prev) => ({
+      ...prev,
+      options: prev.options.map((opt, i) => {
+        if (i !== idx) return opt;
+        const atual = Array.isArray(opt.staffRoleIds) ? opt.staffRoleIds : [];
+        const existe = atual.includes(roleId);
+        return {
+          ...opt,
+          staffRoleIds: existe ? atual.filter((r) => r !== roleId) : [...atual, roleId],
+        };
+      }),
+    }));
+  };
+
+  const trocarAbaHistorico = (novaAba) => {
+    setConfirmacaoPendente(null);
+    setAbaHistorico(novaAba);
+  };
+
+  const trocarSubAba = (novaSubAba) => {
+    setConfirmacaoPendente(null);
+    setSubAba(novaSubAba);
   };
 
   const adicionarOpcao = () => {
@@ -304,16 +499,32 @@ export default function TicketsManager({
         emoji: o.emoji.trim(),
         categoryId: o.categoryId || null,
         welcomeMessage: o.welcomeMessage.trim(),
+        staffRoleIds: Array.isArray(o.staffRoleIds) ? o.staffRoleIds : [],
         enabled: o.enabled !== false,
       }))
       .filter((o) => o.label);
 
+    const msgsPayload = {};
+    const currentMsgs = panelForm.messages || DEFAULT_TICKET_MESSAGES;
+    for (const [key, fallback] of Object.entries(DEFAULT_TICKET_MESSAGES)) {
+      const raw = typeof currentMsgs[key] === 'string' ? currentMsgs[key].trim() : '';
+      const ehOpcional = TICKET_OPENING_MESSAGE_FIELDS.some((f) => f.key === key);
+      msgsPayload[key] = ehOpcional ? raw : raw || fallback;
+    }
+
     return {
       ...panelForm,
       channelId: panelForm.channelId || null,
+      content: (panelForm.content || '').trim(),
+      title: (panelForm.title || '').trim(),
+      description: (panelForm.description || '').trim(),
+      imageUrl: (panelForm.imageUrl || '').trim(),
+      footerText: (panelForm.footerText || '').trim(),
       defaultCategoryId: panelForm.defaultCategoryId || null,
+      staffRoleIds: [],
       maxOpenPerUser: Math.max(1, Math.min(10, Number(panelForm.maxOpenPerUser) || 3)),
       options: opcoesValidas,
+      messages: msgsPayload,
     };
   };
 
@@ -409,6 +620,16 @@ export default function TicketsManager({
       });
       return;
     }
+    const temEmbedPainel = Boolean(
+      payload.title || payload.description || payload.imageUrl || payload.footerText
+    );
+    if (!payload.content && !temEmbedPainel) {
+      setFeedback({
+        tipo: 'erro',
+        texto: 'Preencha o texto fora da embed ou pelo menos um campo da embed antes de publicar.',
+      });
+      return;
+    }
     if (payload.options.length === 0) {
       setFeedback({ tipo: 'erro', texto: 'Adicione pelo menos uma opção de ticket com nome.' });
       return;
@@ -448,12 +669,9 @@ export default function TicketsManager({
     }
   };
 
-  const confirmarFecharTicket = async () => {
-    if (!ticketParaFechar?.id) return;
-    const target = ticketParaFechar;
-    const motivo = motivoFechar.trim();
-    setTicketParaFechar(null);
-    setMotivoFechar('');
+  const confirmarFecharTicket = async (target) => {
+    if (!target?.id) return;
+    setConfirmacaoPendente(null);
     setAcaoTicketId(target.id);
     setFeedback(null);
     try {
@@ -463,7 +681,7 @@ export default function TicketsManager({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ticketId: target.id,
-          reason: motivo || '',
+          reason: '',
         }),
       });
       const data = await res.json();
@@ -486,6 +704,7 @@ export default function TicketsManager({
   };
 
   const handleReabrirTicket = async (target) => {
+    setConfirmacaoPendente(null);
     setAcaoTicketId(target.id);
     setFeedback(null);
     try {
@@ -514,10 +733,9 @@ export default function TicketsManager({
     }
   };
 
-  const confirmarExcluirTicket = async () => {
-    if (!ticketParaExcluir?.id) return;
-    const target = ticketParaExcluir;
-    setTicketParaExcluir(null);
+  const confirmarExcluirTicket = async (target) => {
+    if (!target?.id) return;
+    setConfirmacaoPendente(null);
     setAcaoTicketId(target.id);
     setFeedback(null);
     try {
@@ -581,7 +799,7 @@ export default function TicketsManager({
             role="tab"
             aria-selected={subAba === 'lista'}
             className={`admin-tab-btn ${subAba === 'lista' ? 'ativa' : ''}`}
-            onClick={() => setSubAba('lista')}
+            onClick={() => trocarSubAba('lista')}
           >
             Visualizar Tickets ({ticketsAbertos.length})
           </button>
@@ -590,7 +808,7 @@ export default function TicketsManager({
             role="tab"
             aria-selected={subAba === 'config'}
             className={`admin-tab-btn ${subAba === 'config' ? 'ativa' : ''}`}
-            onClick={() => setSubAba('config')}
+            onClick={() => trocarSubAba('config')}
           >
             Configurar Mensagem e Opções
             {painelEditado ? ' •' : ''}
@@ -678,21 +896,21 @@ export default function TicketsManager({
               <button
                 type="button"
                 className={`admin-filtro-pill ${abaHistorico === 'abertos' ? 'selecionado' : ''}`}
-                onClick={() => setAbaHistorico('abertos')}
+                onClick={() => trocarAbaHistorico('abertos')}
               >
                 Abertos ({ticketsAbertos.length})
               </button>
               <button
                 type="button"
                 className={`admin-filtro-pill ${abaHistorico === 'fechados' ? 'selecionado' : ''}`}
-                onClick={() => setAbaHistorico('fechados')}
+                onClick={() => trocarAbaHistorico('fechados')}
               >
                 Fechados ({ticketsFechados.length})
               </button>
               <button
                 type="button"
                 className={`admin-filtro-pill ${abaHistorico === 'excluidos' ? 'selecionado' : ''}`}
-                onClick={() => setAbaHistorico('excluidos')}
+                onClick={() => trocarAbaHistorico('excluidos')}
               >
                 Excluídos ({ticketsExcluidos.length})
               </button>
@@ -817,17 +1035,41 @@ export default function TicketsManager({
                       </div>
 
                       <div className="ticket-card-acoes">
-                        <button
-                          type="button"
-                          className="btn-admin-sair"
-                          disabled={!botConnected || acaoTicketId === item.id}
-                          onClick={() => {
-                            setTicketParaFechar(item);
-                            setMotivoFechar('');
-                          }}
-                        >
-                          {acaoTicketId === item.id ? 'Fechando...' : '🔒 Fechar Ticket'}
-                        </button>
+                        <div className="ticket-acoes-inline">
+                          {confirmacaoPendente?.tipo === 'fechar' &&
+                            confirmacaoPendente?.ticket?.id === item.id && (
+                              <div
+                                className="ticket-inline-confirm"
+                                role="group"
+                                aria-label="Confirmar fechamento do ticket"
+                              >
+                                <span className="ticket-inline-confirm-texto">Fechar ticket?</span>
+                                <button
+                                  type="button"
+                                  className="ticket-inline-btn confirmar"
+                                  disabled={!botConnected || acaoTicketId === item.id}
+                                  onClick={() => confirmarFecharTicket(item)}
+                                >
+                                  Confirmar
+                                </button>
+                                <button
+                                  type="button"
+                                  className="ticket-inline-btn cancelar"
+                                  onClick={() => setConfirmacaoPendente(null)}
+                                >
+                                  Cancelar
+                                </button>
+                              </div>
+                            )}
+                          <button
+                            type="button"
+                            className="btn-admin-sair"
+                            disabled={!botConnected || acaoTicketId === item.id}
+                            onClick={() => setConfirmacaoPendente({ tipo: 'fechar', ticket: item })}
+                          >
+                            {acaoTicketId === item.id ? 'Fechando...' : 'Fechar ticket'}
+                          </button>
+                        </div>
                       </div>
                     </article>
                   );
@@ -875,22 +1117,49 @@ export default function TicketsManager({
                     )}
 
                     <div className="ticket-card-acoes">
-                      <div className="admin-form-acoes">
+                      <div className="ticket-acoes-inline">
                         <button
                           type="button"
                           className="btn-admin-secundario"
                           disabled={!botConnected || acaoTicketId === item.id}
                           onClick={() => handleReabrirTicket(item)}
                         >
-                          {acaoTicketId === item.id ? 'Processando...' : '🔓 Reabrir'}
+                          {acaoTicketId === item.id ? 'Processando...' : 'Reabrir'}
                         </button>
+
+                        {confirmacaoPendente?.tipo === 'excluir' &&
+                          confirmacaoPendente?.ticket?.id === item.id && (
+                            <div
+                              className="ticket-inline-confirm"
+                              role="group"
+                              aria-label="Confirmar exclusão do ticket"
+                            >
+                              <span className="ticket-inline-confirm-texto">Excluir canal?</span>
+                              <button
+                                type="button"
+                                className="ticket-inline-btn confirmar"
+                                disabled={!botConnected || acaoTicketId === item.id}
+                                onClick={() => confirmarExcluirTicket(item)}
+                              >
+                                Confirmar
+                              </button>
+                              <button
+                                type="button"
+                                className="ticket-inline-btn cancelar"
+                                onClick={() => setConfirmacaoPendente(null)}
+                              >
+                                Cancelar
+                              </button>
+                            </div>
+                          )}
+
                         <button
                           type="button"
                           className="btn-admin-sair"
                           disabled={!botConnected || acaoTicketId === item.id}
-                          onClick={() => setTicketParaExcluir(item)}
+                          onClick={() => setConfirmacaoPendente({ tipo: 'excluir', ticket: item })}
                         >
-                          ⛔ Excluir Canal
+                          Excluir ticket
                         </button>
                       </div>
                     </div>
@@ -982,13 +1251,27 @@ export default function TicketsManager({
                 </div>
               </div>
 
+              <div className="admin-campo">
+                <span className="admin-campo-label">Texto fora da embed (opcional)</span>
+                <textarea
+                  className="admin-input admin-textarea"
+                  rows={2}
+                  maxLength={2000}
+                  placeholder="Ex.: @everyone Confira abaixo as categorias de atendimento!"
+                  value={panelForm.content}
+                  onChange={(e) => atualizarCampoPainel('content', e.target.value)}
+                />
+                <DiscordFormattingHints showEveryoneHint compact />
+              </div>
+
               <div className="embed-campos-2col">
                 <div className="admin-campo">
-                  <span className="admin-campo-label">Título da mensagem</span>
+                  <span className="admin-campo-label">Título da embed (opcional)</span>
                   <input
                     type="text"
                     className="admin-input"
                     maxLength={256}
+                    placeholder="Deixe vazio para não exibir título"
                     value={panelForm.title}
                     onChange={(e) => atualizarCampoPainel('title', e.target.value)}
                   />
@@ -1015,11 +1298,12 @@ export default function TicketsManager({
               </div>
 
               <div className="admin-campo">
-                <span className="admin-campo-label">Descrição da mensagem de tickets</span>
+                <span className="admin-campo-label">Descrição da embed de tickets (opcional)</span>
                 <textarea
                   className="admin-input admin-textarea"
                   rows={5}
                   maxLength={3500}
+                  placeholder="Deixe vazio para enviar sem descrição na embed"
                   value={panelForm.description}
                   onChange={(e) => atualizarCampoPainel('description', e.target.value)}
                 />
@@ -1078,44 +1362,17 @@ export default function TicketsManager({
                 </div>
 
                 <div className="admin-campo">
-                  <span className="admin-campo-label">Texto do rodapé</span>
+                  <span className="admin-campo-label">Texto do rodapé (opcional)</span>
                   <input
                     type="text"
                     className="admin-input"
                     maxLength={200}
+                    placeholder="Deixe vazio para não exibir rodapé"
                     value={panelForm.footerText}
                     onChange={(e) => atualizarCampoPainel('footerText', e.target.value)}
                   />
                 </div>
               </div>
-
-              {listaCargos.length > 0 && (
-                <div className="admin-campo">
-                  <span className="admin-campo-label">
-                    Cargos da equipe com acesso aos tickets (além dos administradores)
-                  </span>
-                  <div className="ticket-roles-picker">
-                    {listaCargos.map((role) => {
-                      const selecionado = (panelForm.staffRoleIds || []).includes(role.id);
-                      return (
-                        <button
-                          key={role.id}
-                          type="button"
-                          className={`ticket-role-chip ${selecionado ? 'selecionado' : ''}`}
-                          onClick={() => toggleCargoEquipePadrao(role.id)}
-                        >
-                          <span
-                            className="ticket-role-dot"
-                            style={{ background: role.color || '#a855f7' }}
-                            aria-hidden="true"
-                          />
-                          <span>{role.name}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
             </div>
 
             {/* Opções que aparecem na mensagem para o jogador abrir o ticket */}
@@ -1267,10 +1524,189 @@ export default function TicketsManager({
                       />
                       <DiscordFormattingHints compact />
                     </div>
+
+                    {listaCargos.length > 0 && (() => {
+                      const termoCargo = normalizarBuscaCargo(buscaCargosPorOpcao[opt.id] || '');
+                      const cargosSelecionados = Array.isArray(opt.staffRoleIds)
+                        ? opt.staffRoleIds
+                        : [];
+                      const cargosFiltrados = termoCargo
+                        ? listaCargos.filter((r) =>
+                            normalizarBuscaCargo(r.name).includes(termoCargo)
+                          )
+                        : listaCargos;
+
+                      return (
+                        <div className="admin-campo">
+                          <div className="ticket-roles-header">
+                            <span className="admin-campo-label">
+                              Cargos com acesso a esta categoria (além dos administradores)
+                            </span>
+                            <span className="pill-meta">
+                              {cargosSelecionados.length} selecionado(s)
+                            </span>
+                          </div>
+                          <input
+                            type="search"
+                            className="admin-input ticket-roles-search"
+                            placeholder="Buscar cargo pelo nome..."
+                            aria-label={`Buscar cargo para a opção ${opt.label || `#${idx + 1}`}`}
+                            value={buscaCargosPorOpcao[opt.id] || ''}
+                            onChange={(e) =>
+                              setBuscaCargosPorOpcao((prev) => ({
+                                ...prev,
+                                [opt.id]: e.target.value,
+                              }))
+                            }
+                          />
+                          <div className="ticket-roles-picker-single">
+                            {cargosFiltrados.length === 0 ? (
+                              <span className="admin-campo-desc">
+                                Nenhum cargo encontrado com &ldquo;{buscaCargosPorOpcao[opt.id]}&rdquo;.
+                              </span>
+                            ) : (
+                              cargosFiltrados.map((role) => {
+                                const selecionado = cargosSelecionados.includes(role.id);
+                                return (
+                                  <button
+                                    key={role.id}
+                                    type="button"
+                                    className={`ticket-role-row ${selecionado ? 'selecionado' : ''}`}
+                                    onClick={() => toggleCargoOpcao(idx, role.id)}
+                                  >
+                                    <span className="ticket-role-row-left">
+                                      <span
+                                        className="ticket-role-dot"
+                                        style={{ background: role.color || '#a855f7' }}
+                                        aria-hidden="true"
+                                      />
+                                      <span>{role.name}</span>
+                                    </span>
+                                    <span className="ticket-role-row-status">
+                                      {selecionado ? 'Selecionado' : 'Adicionar'}
+                                    </span>
+                                  </button>
+                                );
+                              })
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                   );
                 })}
               </div>
+            </div>
+
+            {/* Textos centralizados do sistema de tickets */}
+            <div className="embed-grupo">
+              <div className="embed-grupo-header">
+                <div>
+                  <h4>Mensagens dos Tickets</h4>
+                  <span className="admin-campo-desc">
+                    Edite em um único lugar os textos enviados pelo bot ao abrir, fechar, reabrir ou
+                    excluir tickets. Clique em Salvar configuração para aplicar no Discord.
+                  </span>
+                </div>
+              </div>
+
+              <div className="ticket-messages-subgrupo">
+                <h5>Mensagem ao abrir o ticket</h5>
+                <div className="ticket-messages-list">
+                  {TICKET_OPENING_MESSAGE_FIELDS.map((field) => {
+                    const val = String(panelForm.messages?.[field.key] ?? '');
+                    return (
+                      <div key={field.key} className="ticket-message-item">
+                        <span className="admin-campo-label">{field.label}</span>
+                        <span className="admin-campo-desc">{field.description}</span>
+                        {field.placeholders.length > 0 && (
+                          <div className="bot-text-placeholders">
+                            <span>Variáveis (clique para inserir):</span>
+                            {field.placeholders.map((ph) => (
+                              <button
+                                key={ph}
+                                type="button"
+                                className="bot-text-ph-btn"
+                                onClick={() => inserirPlaceholderMensagemTicket(field.key, ph)}
+                              >
+                                {ph}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {field.multiline ? (
+                          <textarea
+                            className="admin-input admin-textarea"
+                            rows={2}
+                            maxLength={field.maxLength}
+                            placeholder="Opcional — deixe vazio para omitir"
+                            value={val}
+                            onChange={(e) => atualizarMensagemTicket(field.key, e.target.value)}
+                          />
+                        ) : (
+                          <input
+                            type="text"
+                            className="admin-input"
+                            maxLength={field.maxLength}
+                            placeholder="Opcional — deixe vazio para omitir"
+                            value={val}
+                            onChange={(e) => atualizarMensagemTicket(field.key, e.target.value)}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="ticket-messages-subgrupo">
+                <h5>Mensagens de fluxo e avisos</h5>
+                <div className="ticket-messages-list">
+                  {TICKET_FLOW_MESSAGE_FIELDS.map((field) => {
+                    const val = String(panelForm.messages?.[field.key] ?? '');
+                    return (
+                      <div key={field.key} className="ticket-message-item">
+                        <span className="admin-campo-label">{field.label}</span>
+                        <span className="admin-campo-desc">{field.description}</span>
+                        {field.placeholders.length > 0 && (
+                          <div className="bot-text-placeholders">
+                            <span>Variáveis (clique para inserir):</span>
+                            {field.placeholders.map((ph) => (
+                              <button
+                                key={ph}
+                                type="button"
+                                className="bot-text-ph-btn"
+                                onClick={() => inserirPlaceholderMensagemTicket(field.key, ph)}
+                              >
+                                {ph}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {field.multiline ? (
+                          <textarea
+                            className="admin-input admin-textarea"
+                            rows={2}
+                            maxLength={field.maxLength}
+                            value={val}
+                            onChange={(e) => atualizarMensagemTicket(field.key, e.target.value)}
+                          />
+                        ) : (
+                          <input
+                            type="text"
+                            className="admin-input"
+                            maxLength={field.maxLength}
+                            value={val}
+                            onChange={(e) => atualizarMensagemTicket(field.key, e.target.value)}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+              <DiscordFormattingHints showEveryoneHint compact />
             </div>
 
             <div className="admin-form-acoes">
@@ -1327,33 +1763,52 @@ export default function TicketsManager({
                   </div>
                 </div>
 
-                <div
-                  className="discord-embed-card"
-                  style={{
-                    borderLeftColor: /^#[0-9a-fA-F]{6}$/.test(panelForm.color)
-                      ? panelForm.color
-                      : '#9333ea',
-                  }}
-                >
-                  <div className="discord-embed-title">
-                    {panelForm.title.trim() || 'Central de Atendimento'}
+                {panelForm.content.trim() && (
+                  <div className="discord-preview-content">
+                    {renderDiscordPreviewText(panelForm.content, channels)}
                   </div>
-                  <div className="discord-embed-desc">
-                    {renderDiscordPreviewText(panelForm.description, channels)}
+                )}
+
+                {panelForm.title.trim() ||
+                panelForm.description.trim() ||
+                panelForm.imageUrl.trim() ||
+                panelForm.footerText.trim() ? (
+                  <div
+                    className="discord-embed-card"
+                    style={{
+                      borderLeftColor: /^#[0-9a-fA-F]{6}$/.test(panelForm.color)
+                        ? panelForm.color
+                        : '#9333ea',
+                    }}
+                  >
+                    {panelForm.title.trim() && (
+                      <div className="discord-embed-title">{panelForm.title.trim()}</div>
+                    )}
+                    {panelForm.description.trim() && (
+                      <div className="discord-embed-desc">
+                        {renderDiscordPreviewText(panelForm.description, channels)}
+                      </div>
+                    )}
+                    {panelForm.imageUrl.trim() && (
+                      <img
+                        src={panelForm.imageUrl.trim()}
+                        alt="Banner do painel de tickets"
+                        className="discord-embed-image"
+                      />
+                    )}
+                    {panelForm.footerText.trim() && (
+                      <div className="discord-embed-footer">
+                        <span>{panelForm.footerText.trim()}</span>
+                      </div>
+                    )}
                   </div>
-                  {panelForm.imageUrl.trim() && (
-                    <img
-                      src={panelForm.imageUrl.trim()}
-                      alt="Banner do painel de tickets"
-                      className="discord-embed-image"
-                    />
-                  )}
-                  {panelForm.footerText.trim() && (
-                    <div className="discord-embed-footer">
-                      <span>{panelForm.footerText.trim()}</span>
+                ) : (
+                  !panelForm.content.trim() && (
+                    <div className="discord-preview-vazio">
+                      Embed vazia: preencha o texto fora da embed ou pelo menos um campo da embed.
                     </div>
-                  )}
-                </div>
+                  )
+                )}
 
                 {/* Simulação do componente interativo do Discord */}
                 {panelForm.interactionMode === 'buttons' ? (
@@ -1416,85 +1871,6 @@ export default function TicketsManager({
         </div>
       )}
 
-      {/* Modal de confirmação para fechar ticket */}
-      {ticketParaFechar && (
-        <div
-          className="admin-modal-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modal-fechar-ticket-titulo"
-          onClick={() => setTicketParaFechar(null)}
-        >
-          <div className="admin-modal-card" onClick={(e) => e.stopPropagation()}>
-            <span className="pill-punicao alerta">🔒 Fechar Ticket</span>
-            <h3 id="modal-fechar-ticket-titulo">
-              Fechar o ticket #{ticketParaFechar.number} (#{ticketParaFechar.channelName})?
-            </h3>
-            <p>
-              O canal será renomeado para <code>fechado-{ticketParaFechar.number}-...</code>,
-              usuários normais não poderão mais enviar mensagens e o bot enviará os botões{' '}
-              <strong>🔓 Reabrir</strong> e <strong>⛔ Excluir</strong>.
-            </p>
-            <div className="admin-campo">
-              <span className="admin-campo-label">Motivo (opcional)</span>
-              <input
-                type="text"
-                className="admin-input"
-                maxLength={200}
-                placeholder="Ex.: Resolvido, inatividade prolongada..."
-                value={motivoFechar}
-                onChange={(e) => setMotivoFechar(e.target.value)}
-              />
-            </div>
-            <div className="admin-modal-acoes">
-              <button
-                type="button"
-                className="btn-admin-secundario"
-                onClick={() => setTicketParaFechar(null)}
-              >
-                Cancelar
-              </button>
-              <button type="button" className="btn-admin-salvar" onClick={confirmarFecharTicket}>
-                Sim, fechar ticket
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal de confirmação para excluir canal do ticket */}
-      {ticketParaExcluir && (
-        <div
-          className="admin-modal-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modal-excluir-ticket-titulo"
-          onClick={() => setTicketParaExcluir(null)}
-        >
-          <div className="admin-modal-card" onClick={(e) => e.stopPropagation()}>
-            <span className="pill-punicao ban">⛔ Excluir Canal do Ticket</span>
-            <h3 id="modal-excluir-ticket-titulo">
-              Apagar permanentemente #{ticketParaExcluir.channelName}?
-            </h3>
-            <p>
-              O bot enviará <strong>&ldquo;O ticket será apagado em alguns segundos.&rdquo;</strong>{' '}
-              no canal e excluirá o canal do Discord definitivamente.
-            </p>
-            <div className="admin-modal-acoes">
-              <button
-                type="button"
-                className="btn-admin-secundario"
-                onClick={() => setTicketParaExcluir(null)}
-              >
-                Cancelar
-              </button>
-              <button type="button" className="btn-admin-sair" onClick={confirmarExcluirTicket}>
-                Sim, excluir canal
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </section>
   );
 }

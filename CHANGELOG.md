@@ -2,6 +2,12 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.13.6] - 2026-12-13 - Sistema de Tickets
+- Confirmação inline sem emojis ao fechar tickets abertos ou excluir tickets fechados (apenas uma confirmação aberta por vez, cancelando automaticamente ao trocar de aba).
+- Configuração de cargos com acesso movida para dentro de cada opção/categoria de ticket, exibida em lista de 1 coluna com campo de busca por nome.
+- Removidos todos os textos de tickets da aba **Textos do Bot** e centralizados exclusivamente na aba **Tickets** (`Configurar Mensagem e Opções`).
+- Campos da embed do painel e da mensagem de abertura agora podem ser salvos vazios (omitindo a embed no Discord quando todos os campos estão vazios) e adicionado campo opcional para texto fora da embed.
+
 ## [v0.13.5] - 2026-12-13 - Layout de admin e módulos
 - Removida a barra superior antiga do `/admin` e o card **Segurança da Sessão**; foto de perfil movida para o canto direito do `<header>` com link **Voltar** abaixo e dropdown de perfil com **Sair**.
 - Removido o contêiner ao redor dos botões de seleção de módulos do bot, mantendo todos visíveis com destaque sólido no módulo ativo e conteúdo/título centralizados na página.

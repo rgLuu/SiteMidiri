@@ -3266,6 +3266,72 @@ body {
   border-top: 1px solid var(--borda);
 }
 
+.ticket-acoes-inline {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ticket-inline-confirm {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: var(--raio-botao);
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.38);
+}
+
+.ticket-inline-confirm-texto {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #fca5a5;
+  margin-right: 2px;
+}
+
+.app-wrapper.tema-claro .ticket-inline-confirm-texto {
+  color: #b91c1c;
+}
+
+.ticket-inline-btn {
+  padding: 5px 10px;
+  border-radius: var(--raio-botao);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.ticket-inline-btn.confirmar {
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.ticket-inline-btn.confirmar:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+.ticket-inline-btn.confirmar:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ticket-inline-btn.cancelar {
+  border: 1px solid var(--borda-forte);
+  background: var(--bg-pill);
+  color: var(--texto-principal);
+}
+
+.ticket-inline-btn.cancelar:hover {
+  border-color: var(--borda-roxa);
+  color: var(--roxo-brilho);
+}
+
 .ticket-opcoes-lista {
   display: flex;
   flex-direction: column;
@@ -3364,38 +3430,107 @@ body {
   word-break: break-word;
 }
 
-.ticket-roles-picker {
+.ticket-roles-header {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 7px;
-  max-height: 150px;
+  gap: 8px;
+}
+
+.ticket-roles-search {
+  margin-top: 2px;
+}
+
+.ticket-roles-picker-single {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 190px;
   overflow-y: auto;
   padding: 8px;
   border-radius: var(--raio-botao);
-  background: var(--bg-chat-box);
+  background: var(--bg-superficie-alt);
   border: 1px solid var(--borda);
 }
 
-.ticket-role-chip {
-  display: inline-flex;
+.ticket-role-row {
+  width: 100%;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
   border-radius: var(--raio-botao);
   border: 1px solid var(--borda);
-  background: var(--bg-superficie-alt);
+  background: var(--bg-chat-box);
   color: var(--texto-secundario);
   font-family: inherit;
-  font-size: 0.77rem;
+  font-size: 0.8rem;
   font-weight: 600;
+  text-align: left;
   cursor: pointer;
   transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
 
-.ticket-role-chip.selecionado {
+.ticket-role-row:hover {
+  border-color: var(--borda-roxa);
+  color: var(--texto-principal);
+}
+
+.ticket-role-row.selecionado {
   background: var(--roxo-suave);
   border-color: var(--roxo-brilho);
   color: var(--texto-principal);
+}
+
+.ticket-role-row-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.ticket-role-row-status {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--texto-mutado);
+  flex-shrink: 0;
+}
+
+.ticket-role-row.selecionado .ticket-role-row-status {
+  color: var(--roxo-brilho);
+}
+
+.ticket-messages-subgrupo {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ticket-messages-subgrupo h5 {
+  font-size: 0.84rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--roxo-brilho);
+}
+
+.ticket-messages-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ticket-message-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: var(--raio-botao);
+  background: var(--bg-chat-box);
+  border: 1px solid var(--borda);
 }
 
 .ticket-role-dot {
