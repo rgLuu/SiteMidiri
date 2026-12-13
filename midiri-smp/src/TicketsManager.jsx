@@ -48,11 +48,13 @@ function iniciaisDoNome(nome) {
   );
 }
 
+const DEFAULT_OPTION_OPEN_CONTENT = '{usuario} {equipe}';
+const DEFAULT_OPTION_OPEN_TITLE = 'Ticket #{numero} — {opcao}';
+const DEFAULT_OPTION_OPEN_DESCRIPTION =
+  'Esse é um ticket de **{opcao}**, aguarde a {equipe} para te auxiliar.';
+const DEFAULT_OPTION_OPEN_FOOTER = 'Aberto por {usuario}';
+
 const DEFAULT_TICKET_MESSAGES = {
-  openedContent: '{usuario} {equipe}',
-  openedTitle: 'Ticket #{numero} — {opcao}',
-  openedMessage: 'Esse é um ticket de **{opcao}**, aguarde a {equipe} para te auxiliar.',
-  openedFooter: 'Aberto por {usuario}',
   createdReply: '✅ Ticket **#{numero}** criado! Acesse aqui: {canal}',
   closeConfirmPrompt:
     'Tem certeza que deseja fechar o ticket **#{numero}**? O canal será renomeado para fechado e usuários normais não poderão mais enviar mensagens.',
@@ -68,45 +70,6 @@ const DEFAULT_TICKET_MESSAGES = {
   noPermissionManage:
     'Apenas membros da equipe ou administradores podem reabrir ou excluir este ticket.',
 };
-
-const TICKET_OPENING_MESSAGE_FIELDS = [
-  {
-    key: 'openedContent',
-    label: 'Texto fora da embed ao abrir ticket (opcional)',
-    description: 'Enviado fora da embed na primeira mensagem (ideal para menções ou avisos). Deixe vazio para não enviar.',
-    placeholders: ['{usuario}', '{equipe}', '{opcao}', '{categoria}', '{numero}'],
-    multiline: true,
-    maxLength: 2000,
-    allowEmpty: true,
-  },
-  {
-    key: 'openedTitle',
-    label: 'Título da embed ao abrir ticket (opcional)',
-    description: 'Deixe vazio para enviar sem título na embed.',
-    placeholders: ['{numero}', '{opcao}', '{categoria}', '{usuario}'],
-    multiline: false,
-    maxLength: 256,
-    allowEmpty: true,
-  },
-  {
-    key: 'openedMessage',
-    label: 'Descrição da embed ao abrir ticket (opcional)',
-    description: 'Mensagem principal enviada dentro da embed do canal recém-criado. Deixe vazio para omitir.',
-    placeholders: ['{opcao}', '{categoria}', '{equipe}', '{usuario}', '{numero}'],
-    multiline: true,
-    maxLength: 2000,
-    allowEmpty: true,
-  },
-  {
-    key: 'openedFooter',
-    label: 'Rodapé da embed ao abrir ticket (opcional)',
-    description: 'Texto exibido no rodapé da embed de abertura. Deixe vazio para omitir.',
-    placeholders: ['{usuario}', '{numero}', '{opcao}', '{categoria}'],
-    multiline: false,
-    maxLength: 200,
-    allowEmpty: true,
-  },
-];
 
 const TICKET_FLOW_MESSAGE_FIELDS = [
   {
@@ -199,42 +162,113 @@ function normalizarBuscaCargo(texto) {
     .trim();
 }
 
-function criarOpcaoVazia(indice = 1) {
+function criarOpcaoVazia(indice = 1, panelColor = '#9333ea') {
   return {
     id: `opt_${Date.now().toString(36)}_${indice}`,
     label: '',
     description: '',
     emoji: '🎫',
     categoryId: '',
-    welcomeMessage: '',
+    openContent: DEFAULT_OPTION_OPEN_CONTENT,
+    openTitle: DEFAULT_OPTION_OPEN_TITLE,
+    openDescription: DEFAULT_OPTION_OPEN_DESCRIPTION,
+    openFooter: DEFAULT_OPTION_OPEN_FOOTER,
+    openColor: panelColor || '#9333ea',
     staffRoleIds: [],
     enabled: true,
   };
+}
+
+function renderizarTemplateAberturaPreview(
+  template,
+  { opcaoLabel, categoriaNome, equipeTexto, usuarioTexto, numero = '42' }
+) {
+  if (!template) return '';
+  return String(template)
+    .replaceAll('{usuario}', usuarioTexto)
+    .replaceAll('{user}', usuarioTexto)
+    .replaceAll('{player}', usuarioTexto)
+    .replaceAll('{equipe}', equipeTexto)
+    .replaceAll('{opcao}', opcaoLabel)
+    .replaceAll('{categoria}', categoriaNome)
+    .replaceAll('{numero}', String(numero))
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
 }
 
 function normalizarMensagensParaEstado(rawMessages) {
   const src = rawMessages && typeof rawMessages === 'object' ? rawMessages : {};
   const out = {};
   for (const [key, fallback] of Object.entries(DEFAULT_TICKET_MESSAGES)) {
-    out[key] = typeof src[key] === 'string' ? src[key] : fallback;
+    out[key] = typeof src[key] === 'string' && src[key].trim() ? src[key] : fallback;
   }
   return out;
 }
 
+function normalizarOpcaoParaEstado(o, idx, fallbackColor, legacyMessages) {
+  const hasNewSchema =
+    o &&
+    typeof o === 'object' &&
+    ['openContent', 'openTitle', 'openDescription', 'openFooter'].some((k) => k in o);
+
+  let openContent;
+  let openTitle;
+  let openDescription;
+  let openFooter;
+  if (hasNewSchema) {
+    openContent = typeof o.openContent === 'string' ? o.openContent : '';
+    openTitle = typeof o.openTitle === 'string' ? o.openTitle : '';
+    openDescription = typeof o.openDescription === 'string' ? o.openDescription : '';
+    openFooter = typeof o.openFooter === 'string' ? o.openFooter : '';
+  } else {
+    const leg = legacyMessages && typeof legacyMessages === 'object' ? legacyMessages : {};
+    const legacyWelcome = typeof o?.welcomeMessage === 'string' ? o.welcomeMessage.trim() : '';
+    const legacyMain =
+      typeof leg.openedMessage === 'string'
+        ? leg.openedMessage.trim()
+        : DEFAULT_OPTION_OPEN_DESCRIPTION;
+    openDescription =
+      legacyMain && legacyWelcome
+        ? `${legacyMain}\n\n${legacyWelcome}`
+        : legacyMain || legacyWelcome;
+    openContent =
+      typeof leg.openedContent === 'string' ? leg.openedContent : DEFAULT_OPTION_OPEN_CONTENT;
+    openTitle =
+      typeof leg.openedTitle === 'string' ? leg.openedTitle : DEFAULT_OPTION_OPEN_TITLE;
+    openFooter =
+      typeof leg.openedFooter === 'string' ? leg.openedFooter : DEFAULT_OPTION_OPEN_FOOTER;
+  }
+
+  return {
+    id: o?.id || `opt_${idx + 1}`,
+    label: o?.label || '',
+    description: o?.description || '',
+    emoji: o?.emoji || '',
+    categoryId: o?.categoryId || '',
+    openContent,
+    openTitle,
+    openDescription,
+    openFooter,
+    openColor:
+      typeof o?.openColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(o.openColor.trim())
+        ? o.openColor.trim().toLowerCase()
+        : fallbackColor || '#9333ea',
+    staffRoleIds: Array.isArray(o?.staffRoleIds) ? o.staffRoleIds : [],
+    enabled: o?.enabled !== false,
+  };
+}
+
 function normalizarPainelParaEstado(panel) {
   const src = panel && typeof panel === 'object' ? panel : {};
+  const fallbackColor =
+    typeof src.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(src.color.trim())
+      ? src.color.trim().toLowerCase()
+      : '#9333ea';
   const opts =
     Array.isArray(src.options) && src.options.length > 0
-      ? src.options.map((o, idx) => ({
-          id: o.id || `opt_${idx + 1}`,
-          label: o.label || '',
-          description: o.description || '',
-          emoji: o.emoji || '',
-          categoryId: o.categoryId || '',
-          welcomeMessage: o.welcomeMessage || '',
-          staffRoleIds: Array.isArray(o.staffRoleIds) ? o.staffRoleIds : [],
-          enabled: o.enabled !== false,
-        }))
+      ? src.options.map((o, idx) =>
+          normalizarOpcaoParaEstado(o, idx, fallbackColor, src.messages)
+        )
       : [
           {
             id: 'suporte',
@@ -242,7 +276,11 @@ function normalizarPainelParaEstado(panel) {
             description: 'Dúvidas gerais, problemas técnicos ou ajuda no servidor.',
             emoji: '🎫',
             categoryId: '',
-            welcomeMessage: '',
+            openContent: DEFAULT_OPTION_OPEN_CONTENT,
+            openTitle: DEFAULT_OPTION_OPEN_TITLE,
+            openDescription: DEFAULT_OPTION_OPEN_DESCRIPTION,
+            openFooter: DEFAULT_OPTION_OPEN_FOOTER,
+            openColor: fallbackColor,
             staffRoleIds: [],
             enabled: true,
           },
@@ -460,7 +498,7 @@ export default function TicketsManager({
     if (panelForm.options.length >= 25) return;
     atualizarPainel((prev) => ({
       ...prev,
-      options: [...prev.options, criarOpcaoVazia(prev.options.length + 1)],
+      options: [...prev.options, criarOpcaoVazia(prev.options.length + 1, prev.color)],
     }));
   };
 
@@ -468,6 +506,18 @@ export default function TicketsManager({
     atualizarPainel((prev) => ({
       ...prev,
       options: prev.options.map((opt, i) => (i === idx ? { ...opt, [campo]: valor } : opt)),
+    }));
+  };
+
+  const inserirPlaceholderOpcao = (idx, campo, placeholder) => {
+    atualizarPainel((prev) => ({
+      ...prev,
+      options: prev.options.map((opt, i) => {
+        if (i !== idx) return opt;
+        const atual = String(opt[campo] ?? '');
+        const sep = atual && !atual.endsWith(' ') && !atual.endsWith('\n') ? ' ' : '';
+        return { ...opt, [campo]: `${atual}${sep}${placeholder}` };
+      }),
     }));
   };
 
@@ -498,7 +548,14 @@ export default function TicketsManager({
         description: o.description.trim(),
         emoji: o.emoji.trim(),
         categoryId: o.categoryId || null,
-        welcomeMessage: o.welcomeMessage.trim(),
+        openContent: String(o.openContent || '').trim(),
+        openTitle: String(o.openTitle || '').trim(),
+        openDescription: String(o.openDescription || '').trim(),
+        openFooter: String(o.openFooter || '').trim(),
+        openColor:
+          typeof o.openColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(o.openColor.trim())
+            ? o.openColor.trim().toLowerCase()
+            : panelForm.color || '#9333ea',
         staffRoleIds: Array.isArray(o.staffRoleIds) ? o.staffRoleIds : [],
         enabled: o.enabled !== false,
       }))
@@ -508,8 +565,7 @@ export default function TicketsManager({
     const currentMsgs = panelForm.messages || DEFAULT_TICKET_MESSAGES;
     for (const [key, fallback] of Object.entries(DEFAULT_TICKET_MESSAGES)) {
       const raw = typeof currentMsgs[key] === 'string' ? currentMsgs[key].trim() : '';
-      const ehOpcional = TICKET_OPENING_MESSAGE_FIELDS.some((f) => f.key === key);
-      msgsPayload[key] = ehOpcional ? raw : raw || fallback;
+      msgsPayload[key] = raw || fallback;
     }
 
     return {
@@ -1510,20 +1566,271 @@ export default function TicketsManager({
                       </div>
                     </div>
 
-                    <div className="admin-campo">
-                      <span className="admin-campo-label">
-                        Mensagem inicial dentro do ticket (opcional)
-                      </span>
-                      <textarea
-                        className="admin-input admin-textarea"
-                        rows={2}
-                        maxLength={1500}
-                        placeholder="Ex.: Informe seu nick no Minecraft, horário do ocorrido e prints..."
-                        value={opt.welcomeMessage}
-                        onChange={(e) => atualizarOpcao(idx, 'welcomeMessage', e.target.value)}
-                      />
-                      <DiscordFormattingHints compact />
-                    </div>
+                    {/* Mensagem exclusiva desta categoria + Pré-visualização ao vivo estilo Discord */}
+                    {(() => {
+                      const opcaoNomeExemplo = opt.label.trim() || `Opção #${idx + 1}`;
+                      const catObj = opt.categoryId
+                        ? listaCategorias.find((c) => c.id === opt.categoryId)
+                        : null;
+                      const catFallbackObj =
+                        !catObj && panelForm.defaultCategoryId
+                          ? listaCategorias.find((c) => c.id === panelForm.defaultCategoryId)
+                          : null;
+                      const categoriaNomeExemplo =
+                        catObj?.name || catFallbackObj?.name || opcaoNomeExemplo;
+                      const cargosSelecionadosIds = Array.isArray(opt.staffRoleIds)
+                        ? opt.staffRoleIds
+                        : [];
+                      const mencoesCargosExemplo = cargosSelecionadosIds
+                        .map((rid) => listaCargos.find((r) => r.id === rid)?.name)
+                        .filter(Boolean)
+                        .map((rName) => `@${rName}`)
+                        .join(' ');
+                      const equipeContentExemplo = mencoesCargosExemplo || '';
+                      const equipeDescExemplo = mencoesCargosExemplo || 'equipe de moderação';
+
+                      const previewContent = renderizarTemplateAberturaPreview(opt.openContent, {
+                        opcaoLabel: opcaoNomeExemplo,
+                        categoriaNome: categoriaNomeExemplo,
+                        equipeTexto: equipeContentExemplo,
+                        usuarioTexto: '@Aventureire',
+                      });
+                      const previewTitle = renderizarTemplateAberturaPreview(opt.openTitle, {
+                        opcaoLabel: opcaoNomeExemplo,
+                        categoriaNome: categoriaNomeExemplo,
+                        equipeTexto: equipeDescExemplo,
+                        usuarioTexto: 'Aventureire',
+                      });
+                      const previewDesc = renderizarTemplateAberturaPreview(opt.openDescription, {
+                        opcaoLabel: opcaoNomeExemplo,
+                        categoriaNome: categoriaNomeExemplo,
+                        equipeTexto: equipeDescExemplo,
+                        usuarioTexto: '@Aventureire',
+                      });
+                      const previewFooter = renderizarTemplateAberturaPreview(opt.openFooter, {
+                        opcaoLabel: opcaoNomeExemplo,
+                        categoriaNome: categoriaNomeExemplo,
+                        equipeTexto: equipeDescExemplo,
+                        usuarioTexto: 'Aventureire',
+                      });
+                      const temEmbedCategoria = Boolean(
+                        previewTitle || previewDesc || previewFooter
+                      );
+                      const corCategoria = /^#[0-9a-fA-F]{6}$/.test(opt.openColor || '')
+                        ? opt.openColor
+                        : panelForm.color || '#9333ea';
+
+                      return (
+                        <div className="ticket-opcao-abertura-bloco">
+                          <div className="embed-grupo-header">
+                            <div>
+                              <span className="admin-campo-label">
+                                Mensagem ao abrir ticket desta categoria
+                              </span>
+                              <span className="admin-campo-desc">
+                                Personalize exclusivamente a mensagem inicial enviada quando alguém
+                                abrir <strong>{opcaoNomeExemplo}</strong>. Deixe qualquer campo
+                                vazio para omitir.
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="ticket-opcao-abertura-grid">
+                            <div className="ticket-opcao-abertura-campos">
+                              <div className="admin-campo">
+                                <span className="admin-campo-label">
+                                  Texto fora da embed (opcional)
+                                </span>
+                                <div className="bot-text-placeholders">
+                                  <span>Variáveis:</span>
+                                  {['{usuario}', '{equipe}', '{opcao}', '{categoria}', '{numero}'].map(
+                                    (ph) => (
+                                      <button
+                                        key={ph}
+                                        type="button"
+                                        className="bot-text-ph-btn"
+                                        onClick={() =>
+                                          inserirPlaceholderOpcao(idx, 'openContent', ph)
+                                        }
+                                      >
+                                        {ph}
+                                      </button>
+                                    )
+                                  )}
+                                </div>
+                                <textarea
+                                  className="admin-input admin-textarea"
+                                  rows={2}
+                                  maxLength={2000}
+                                  placeholder="Ex.: {usuario} {equipe} — deixe vazio para não enviar"
+                                  value={opt.openContent}
+                                  onChange={(e) =>
+                                    atualizarOpcao(idx, 'openContent', e.target.value)
+                                  }
+                                />
+                              </div>
+
+                              <div className="embed-campos-2col">
+                                <div className="admin-campo">
+                                  <span className="admin-campo-label">
+                                    Título da embed (opcional)
+                                  </span>
+                                  <input
+                                    type="text"
+                                    className="admin-input"
+                                    maxLength={256}
+                                    placeholder="Ex.: Ticket #{numero} — {opcao}"
+                                    value={opt.openTitle}
+                                    onChange={(e) =>
+                                      atualizarOpcao(idx, 'openTitle', e.target.value)
+                                    }
+                                  />
+                                </div>
+
+                                <div className="admin-campo">
+                                  <span className="admin-campo-label">Cor da faixa lateral</span>
+                                  <div className="embed-cor-linha">
+                                    <input
+                                      type="color"
+                                      className="embed-color-picker"
+                                      value={corCategoria}
+                                      onChange={(e) =>
+                                        atualizarOpcao(idx, 'openColor', e.target.value)
+                                      }
+                                    />
+                                    <input
+                                      type="text"
+                                      className="admin-input"
+                                      maxLength={7}
+                                      value={opt.openColor || corCategoria}
+                                      onChange={(e) =>
+                                        atualizarOpcao(idx, 'openColor', e.target.value)
+                                      }
+                                    />
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="admin-campo">
+                                <span className="admin-campo-label">
+                                  Descrição da embed (opcional)
+                                </span>
+                                <div className="bot-text-placeholders">
+                                  <span>Variáveis:</span>
+                                  {['{opcao}', '{categoria}', '{equipe}', '{usuario}', '{numero}'].map(
+                                    (ph) => (
+                                      <button
+                                        key={ph}
+                                        type="button"
+                                        className="bot-text-ph-btn"
+                                        onClick={() =>
+                                          inserirPlaceholderOpcao(idx, 'openDescription', ph)
+                                        }
+                                      >
+                                        {ph}
+                                      </button>
+                                    )
+                                  )}
+                                </div>
+                                <textarea
+                                  className="admin-input admin-textarea"
+                                  rows={3}
+                                  maxLength={4096}
+                                  placeholder="Deixe vazio para enviar sem descrição (ou sem embed)"
+                                  value={opt.openDescription}
+                                  onChange={(e) =>
+                                    atualizarOpcao(idx, 'openDescription', e.target.value)
+                                  }
+                                />
+                                <DiscordFormattingHints showEveryoneHint compact />
+                              </div>
+
+                              <div className="admin-campo">
+                                <span className="admin-campo-label">
+                                  Rodapé da embed (opcional)
+                                </span>
+                                <input
+                                  type="text"
+                                  className="admin-input"
+                                  maxLength={200}
+                                  placeholder="Ex.: Aberto por {usuario} — deixe vazio para omitir"
+                                  value={opt.openFooter}
+                                  onChange={(e) =>
+                                    atualizarOpcao(idx, 'openFooter', e.target.value)
+                                  }
+                                />
+                              </div>
+                            </div>
+
+                            {/* Pré-visualização ao vivo estilo Discord para esta categoria */}
+                            <div
+                              className="ticket-opcao-preview-col"
+                              aria-label={`Pré-visualização do ticket ${opcaoNomeExemplo}`}
+                            >
+                              <div className="embed-preview-cabecalho">
+                                <h4>Pré-visualização (Abertura)</h4>
+                                <span className="pill-meta">#ticket-42-aventureire</span>
+                              </div>
+
+                              <div className="discord-preview-canvas">
+                                <div className="discord-preview-msg-topo">
+                                  <img
+                                    src="/midiri-logo.png"
+                                    alt=""
+                                    className="discord-preview-avatar"
+                                  />
+                                  <div className="discord-preview-autor-linha">
+                                    <strong>MidiriBOT</strong>
+                                    <span className="discord-app-tag">APP</span>
+                                    <span className="discord-preview-hora">Hoje às agora</span>
+                                  </div>
+                                </div>
+
+                                {previewContent && (
+                                  <div className="discord-preview-content">
+                                    {renderDiscordPreviewText(previewContent, channels)}
+                                  </div>
+                                )}
+
+                                {temEmbedCategoria ? (
+                                  <div
+                                    className="discord-embed-card"
+                                    style={{ borderLeftColor: corCategoria }}
+                                  >
+                                    {previewTitle && (
+                                      <div className="discord-embed-title">{previewTitle}</div>
+                                    )}
+                                    {previewDesc && (
+                                      <div className="discord-embed-desc">
+                                        {renderDiscordPreviewText(previewDesc, channels)}
+                                      </div>
+                                    )}
+                                    {previewFooter && (
+                                      <div className="discord-embed-footer">
+                                        <span>{previewFooter}</span>
+                                      </div>
+                                    )}
+                                  </div>
+                                ) : (
+                                  !previewContent && (
+                                    <div className="discord-preview-vazio">
+                                      Embed e texto fora da embed vazios: ao abrir, o bot enviará
+                                      apenas a menção @Aventureire junto ao botão de fechar.
+                                    </div>
+                                  )
+                                )}
+
+                                <div className="discord-preview-buttons">
+                                  <span className="discord-preview-btn danger">
+                                    🔒 Fechar Ticket
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     {listaCargos.length > 0 && (() => {
                       const termoCargo = normalizarBuscaCargo(buscaCargosPorOpcao[opt.id] || '');
@@ -1599,112 +1906,60 @@ export default function TicketsManager({
               </div>
             </div>
 
-            {/* Textos centralizados do sistema de tickets */}
+            {/* Mensagens de fluxo e avisos dos tickets */}
             <div className="embed-grupo">
               <div className="embed-grupo-header">
                 <div>
-                  <h4>Mensagens dos Tickets</h4>
+                  <h4>Mensagens de Fluxo e Avisos</h4>
                   <span className="admin-campo-desc">
-                    Edite em um único lugar os textos enviados pelo bot ao abrir, fechar, reabrir ou
-                    excluir tickets. Clique em Salvar configuração para aplicar no Discord.
+                    Mensagens de sistema ao criar, fechar, reabrir ou excluir tickets. A mensagem
+                    de abertura é configurada individualmente em cada categoria acima.
                   </span>
                 </div>
               </div>
 
-              <div className="ticket-messages-subgrupo">
-                <h5>Mensagem ao abrir o ticket</h5>
-                <div className="ticket-messages-list">
-                  {TICKET_OPENING_MESSAGE_FIELDS.map((field) => {
-                    const val = String(panelForm.messages?.[field.key] ?? '');
-                    return (
-                      <div key={field.key} className="ticket-message-item">
-                        <span className="admin-campo-label">{field.label}</span>
-                        <span className="admin-campo-desc">{field.description}</span>
-                        {field.placeholders.length > 0 && (
-                          <div className="bot-text-placeholders">
-                            <span>Variáveis (clique para inserir):</span>
-                            {field.placeholders.map((ph) => (
-                              <button
-                                key={ph}
-                                type="button"
-                                className="bot-text-ph-btn"
-                                onClick={() => inserirPlaceholderMensagemTicket(field.key, ph)}
-                              >
-                                {ph}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        {field.multiline ? (
-                          <textarea
-                            className="admin-input admin-textarea"
-                            rows={2}
-                            maxLength={field.maxLength}
-                            placeholder="Opcional — deixe vazio para omitir"
-                            value={val}
-                            onChange={(e) => atualizarMensagemTicket(field.key, e.target.value)}
-                          />
-                        ) : (
-                          <input
-                            type="text"
-                            className="admin-input"
-                            maxLength={field.maxLength}
-                            placeholder="Opcional — deixe vazio para omitir"
-                            value={val}
-                            onChange={(e) => atualizarMensagemTicket(field.key, e.target.value)}
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="ticket-messages-subgrupo">
-                <h5>Mensagens de fluxo e avisos</h5>
-                <div className="ticket-messages-list">
-                  {TICKET_FLOW_MESSAGE_FIELDS.map((field) => {
-                    const val = String(panelForm.messages?.[field.key] ?? '');
-                    return (
-                      <div key={field.key} className="ticket-message-item">
-                        <span className="admin-campo-label">{field.label}</span>
-                        <span className="admin-campo-desc">{field.description}</span>
-                        {field.placeholders.length > 0 && (
-                          <div className="bot-text-placeholders">
-                            <span>Variáveis (clique para inserir):</span>
-                            {field.placeholders.map((ph) => (
-                              <button
-                                key={ph}
-                                type="button"
-                                className="bot-text-ph-btn"
-                                onClick={() => inserirPlaceholderMensagemTicket(field.key, ph)}
-                              >
-                                {ph}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        {field.multiline ? (
-                          <textarea
-                            className="admin-input admin-textarea"
-                            rows={2}
-                            maxLength={field.maxLength}
-                            value={val}
-                            onChange={(e) => atualizarMensagemTicket(field.key, e.target.value)}
-                          />
-                        ) : (
-                          <input
-                            type="text"
-                            className="admin-input"
-                            maxLength={field.maxLength}
-                            value={val}
-                            onChange={(e) => atualizarMensagemTicket(field.key, e.target.value)}
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
+              <div className="ticket-messages-list">
+                {TICKET_FLOW_MESSAGE_FIELDS.map((field) => {
+                  const val = String(panelForm.messages?.[field.key] ?? '');
+                  return (
+                    <div key={field.key} className="ticket-message-item">
+                      <span className="admin-campo-label">{field.label}</span>
+                      <span className="admin-campo-desc">{field.description}</span>
+                      {field.placeholders.length > 0 && (
+                        <div className="bot-text-placeholders">
+                          <span>Variáveis (clique para inserir):</span>
+                          {field.placeholders.map((ph) => (
+                            <button
+                              key={ph}
+                              type="button"
+                              className="bot-text-ph-btn"
+                              onClick={() => inserirPlaceholderMensagemTicket(field.key, ph)}
+                            >
+                              {ph}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {field.multiline ? (
+                        <textarea
+                          className="admin-input admin-textarea"
+                          rows={2}
+                          maxLength={field.maxLength}
+                          value={val}
+                          onChange={(e) => atualizarMensagemTicket(field.key, e.target.value)}
+                        />
+                      ) : (
+                        <input
+                          type="text"
+                          className="admin-input"
+                          maxLength={field.maxLength}
+                          value={val}
+                          onChange={(e) => atualizarMensagemTicket(field.key, e.target.value)}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
               </div>
               <DiscordFormattingHints showEveryoneHint compact />
             </div>

@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import ChannelSearchSelect from './ChannelSearchSelect.jsx';
 import DiscordFormattingHints, { renderDiscordPreviewText } from './DiscordFormattingHints.jsx';
 
@@ -217,6 +218,20 @@ export default function EmbedBuilder({
   const entregaAtual = registroAtualSalvo?.lastDelivery || form.lastDelivery || null;
   const jaPublicado = Boolean(entregaAtual?.messageId);
   const mostrarBotaoFlutuante = modoFoco || jaPublicado;
+
+  useEffect(() => {
+    const wrapper = document.querySelector('.app-wrapper');
+    if (!wrapper) return undefined;
+    wrapper.classList.toggle('com-botao-flutuante-embed', mostrarBotaoFlutuante);
+    return () => {
+      wrapper.classList.remove('com-botao-flutuante-embed');
+    };
+  }, [mostrarBotaoFlutuante]);
+
+  const portalTarget =
+    typeof document !== 'undefined'
+      ? document.getElementById('midiri-overlay-root') || document.body
+      : null;
 
   const gerarChaveLinhaLote = () => {
     const num = loteSeqRef.current;
@@ -2094,109 +2109,115 @@ export default function EmbedBuilder({
         </div>
       </section>
 
-      {/* Botão fixo no canto inferior direito da viewport para Substituir/Enviar no Discord */}
-      {mostrarBotaoFlutuante && (
-        <div className="embed-acao-flutuante-fixa">
-          <button
-            type="button"
-            className="btn-admin-salvar embed-btn-substituir-fixo"
-            onClick={handleCliqueEnviar}
-            disabled={publicando || salvando || excluindo}
-          >
-            {publicando
-              ? jaPublicado
-                ? 'Substituindo...'
-                : 'Enviando...'
-              : jaPublicado
-                ? 'Substituir no Discord'
-                : 'Enviar no Discord'}
-          </button>
-        </div>
-      )}
-
-      {/* Modal de Aviso ao Editar / Substituir Embed já Publicado */}
-      {modalSubstituirAberto && (
-        <div
-          className="admin-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modal-substituir-titulo"
-        >
-          <div className="admin-modal-card">
-            <span className="pill-punicao mute">Atenção</span>
-            <h3 id="modal-substituir-titulo">Substituir embed publicado no Discord?</h3>
-            <p>
-              Como este embed já foi enviado anteriormente no Discord, ao confirmar esta edição o
-              sistema vai <strong>apagar a mensagem antiga</strong> e{' '}
-              <strong>enviar uma nova mensagem</strong> com o conteúdo atualizado
-              {form.threadId.trim()
-                ? ` no tópico ${threadSelecionadaForm ? `"${threadSelecionadaForm.name}"` : form.threadId.trim()}`
-                : form.channelId
-                  ? ' no canal selecionado'
-                  : ''}
-              .
-            </p>
-            <div className="admin-modal-acoes">
-              <button
-                type="button"
-                className="btn-admin-secundario"
-                onClick={() => setModalSubstituirAberto(false)}
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                className="btn-admin-salvar"
-                onClick={() => executarPublicacao(true)}
-              >
-                Confirmar: apagar antigo e enviar novo
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal de Confirmação ao Excluir Embed Salvo */}
-      {modalExcluirAberto && (
-        <div
-          className="admin-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modal-excluir-titulo"
-        >
-          <div className="admin-modal-card">
-            <span className="pill-punicao ban">Excluir Embed</span>
-            <h3 id="modal-excluir-titulo">Remover &ldquo;{form.name || 'este embed'}&rdquo;?</h3>
-            <p>O embed será removido da lista de salvos na área administrativa.</p>
-            {jaPublicado && (
-              <label className="embed-inline-check">
-                <input
-                  type="checkbox"
-                  checked={apagarMensagemAoExcluir}
-                  onChange={(e) => setApagarMensagemAoExcluir(e.target.checked)}
-                />
-                <span>Também apagar a mensagem publicada no Discord</span>
-              </label>
+      {/* Botão fixo e modais renderizados fora do stacking context do <main> */}
+      {portalTarget &&
+        createPortal(
+          <>
+            {mostrarBotaoFlutuante && (
+              <div className="embed-acao-flutuante-fixa">
+                <button
+                  type="button"
+                  className="btn-admin-salvar embed-btn-substituir-fixo"
+                  onClick={handleCliqueEnviar}
+                  disabled={publicando || salvando || excluindo}
+                >
+                  {publicando
+                    ? jaPublicado
+                      ? 'Substituindo...'
+                      : 'Enviando...'
+                    : jaPublicado
+                      ? 'Substituir no Discord'
+                      : 'Enviar no Discord'}
+                </button>
+              </div>
             )}
-            <div className="admin-modal-acoes">
-              <button
-                type="button"
-                className="btn-admin-secundario"
-                onClick={() => setModalExcluirAberto(false)}
+
+            {/* Modal de Aviso ao Editar / Substituir Embed já Publicado */}
+            {modalSubstituirAberto && (
+              <div
+                className="admin-modal-backdrop"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="modal-substituir-titulo"
               >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                className="btn-admin-sair"
-                onClick={handleConfirmarExclusao}
+                <div className="admin-modal-card">
+                  <span className="pill-punicao mute">Atenção</span>
+                  <h3 id="modal-substituir-titulo">Substituir embed publicado no Discord?</h3>
+                  <p>
+                    Como este embed já foi enviado anteriormente no Discord, ao confirmar esta edição o
+                    sistema vai <strong>apagar a mensagem antiga</strong> e{' '}
+                    <strong>enviar uma nova mensagem</strong> com o conteúdo atualizado
+                    {form.threadId.trim()
+                      ? ` no tópico ${threadSelecionadaForm ? `"${threadSelecionadaForm.name}"` : form.threadId.trim()}`
+                      : form.channelId
+                        ? ' no canal selecionado'
+                        : ''}
+                    .
+                  </p>
+                  <div className="admin-modal-acoes">
+                    <button
+                      type="button"
+                      className="btn-admin-secundario"
+                      onClick={() => setModalSubstituirAberto(false)}
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-admin-salvar"
+                      onClick={() => executarPublicacao(true)}
+                    >
+                      Confirmar: apagar antigo e enviar novo
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Modal de Confirmação ao Excluir Embed Salvo */}
+            {modalExcluirAberto && (
+              <div
+                className="admin-modal-backdrop"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="modal-excluir-titulo"
               >
-                Confirmar exclusão
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+                <div className="admin-modal-card">
+                  <span className="pill-punicao ban">Excluir Embed</span>
+                  <h3 id="modal-excluir-titulo">Remover &ldquo;{form.name || 'este embed'}&rdquo;?</h3>
+                  <p>O embed será removido da lista de salvos na área administrativa.</p>
+                  {jaPublicado && (
+                    <label className="embed-inline-check">
+                      <input
+                        type="checkbox"
+                        checked={apagarMensagemAoExcluir}
+                        onChange={(e) => setApagarMensagemAoExcluir(e.target.checked)}
+                      />
+                      <span>Também apagar a mensagem publicada no Discord</span>
+                    </label>
+                  )}
+                  <div className="admin-modal-acoes">
+                    <button
+                      type="button"
+                      className="btn-admin-secundario"
+                      onClick={() => setModalExcluirAberto(false)}
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-admin-sair"
+                      onClick={handleConfirmarExclusao}
+                    >
+                      Confirmar exclusão
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </>,
+          portalTarget
+        )}
     </>
   );
 }

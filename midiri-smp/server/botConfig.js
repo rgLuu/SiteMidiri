@@ -977,11 +977,13 @@ function sanitizeQuizQuestions(rawList) {
   return out;
 }
 
+const DEFAULT_OPTION_OPEN_CONTENT = '{usuario} {equipe}';
+const DEFAULT_OPTION_OPEN_TITLE = 'Ticket #{numero} — {opcao}';
+const DEFAULT_OPTION_OPEN_DESCRIPTION =
+  'Esse é um ticket de **{opcao}**, aguarde a {equipe} para te auxiliar.';
+const DEFAULT_OPTION_OPEN_FOOTER = 'Aberto por {usuario}';
+
 const DEFAULT_TICKET_MESSAGES = {
-  openedContent: '{usuario} {equipe}',
-  openedTitle: 'Ticket #{numero} — {opcao}',
-  openedMessage: 'Esse é um ticket de **{opcao}**, aguarde a {equipe} para te auxiliar.',
-  openedFooter: 'Aberto por {usuario}',
   createdReply: '✅ Ticket **#{numero}** criado! Acesse aqui: {canal}',
   closeConfirmPrompt:
     'Tem certeza que deseja fechar o ticket **#{numero}**? O canal será renomeado para fechado e usuários normais não poderão mais enviar mensagens.',
@@ -998,18 +1000,7 @@ const DEFAULT_TICKET_MESSAGES = {
     'Apenas membros da equipe ou administradores podem reabrir ou excluir este ticket.',
 };
 
-const OPTIONAL_TICKET_MESSAGE_KEYS = new Set([
-  'openedContent',
-  'openedTitle',
-  'openedMessage',
-  'openedFooter',
-]);
-
 const TICKET_MESSAGE_LIMITS = {
-  openedContent: [2000, true],
-  openedTitle: [256, false],
-  openedMessage: [2000, true],
-  openedFooter: [200, false],
   createdReply: [500, false],
   closeConfirmPrompt: [600, true],
   closedMessage: [1000, true],
@@ -1044,7 +1035,11 @@ const DEFAULT_TICKET_PANEL = {
       description: 'Dúvidas gerais, problemas técnicos ou ajuda no servidor.',
       emoji: '🎫',
       categoryId: null,
-      welcomeMessage: '',
+      openContent: DEFAULT_OPTION_OPEN_CONTENT,
+      openTitle: DEFAULT_OPTION_OPEN_TITLE,
+      openDescription: DEFAULT_OPTION_OPEN_DESCRIPTION,
+      openFooter: DEFAULT_OPTION_OPEN_FOOTER,
+      openColor: '#9333ea',
       staffRoleIds: [],
       enabled: true,
     },
@@ -1119,11 +1114,7 @@ function sanitizeTicketMessages(raw, existing = null) {
             : rawVal.replace(/\s+/g, ' ').trim()
           ).slice(0, maxLen)
         : '';
-    if (OPTIONAL_TICKET_MESSAGE_KEYS.has(key)) {
-      out[key] = !hasSrc && !hasBase ? defaultVal : cleaned;
-    } else {
-      out[key] = cleaned || defaultVal;
-    }
+    out[key] = cleaned || defaultVal;
   }
   return out;
 }
@@ -1183,6 +1174,12 @@ function sanitizeTicketPanel(raw, existing = null) {
     : Array.isArray(base.options)
       ? base.options
       : DEFAULT_TICKET_PANEL.options;
+  const legacyMsgsForOpt =
+    src.messages && typeof src.messages === 'object'
+      ? src.messages
+      : base.messages && typeof base.messages === 'object'
+        ? base.messages
+        : {};
 
   const options = [];
   const seenIds = new Set();
@@ -1202,6 +1199,61 @@ function sanitizeTicketPanel(raw, existing = null) {
     const catId = item.categoryId && SNOWFLAKE_RE.test(String(item.categoryId).trim())
       ? String(item.categoryId).trim()
       : null;
+
+    const hasNewSchema = ['openContent', 'openTitle', 'openDescription', 'openFooter'].some(
+      (k) => k in item
+    );
+    let openContent;
+    let openTitle;
+    let openDescription;
+    let openFooter;
+
+    if (hasNewSchema) {
+      openContent =
+        typeof item.openContent === 'string'
+          ? item.openContent.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim().slice(0, 2000)
+          : '';
+      openTitle =
+        typeof item.openTitle === 'string'
+          ? item.openTitle.replace(/\s+/g, ' ').trim().slice(0, 256)
+          : '';
+      openDescription =
+        typeof item.openDescription === 'string'
+          ? item.openDescription.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim().slice(0, 4096)
+          : '';
+      openFooter =
+        typeof item.openFooter === 'string'
+          ? item.openFooter.replace(/\s+/g, ' ').trim().slice(0, 200)
+          : '';
+    } else {
+      const legacyWelcome =
+        typeof item.welcomeMessage === 'string'
+          ? item.welcomeMessage.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim().slice(0, 1500)
+          : '';
+      const legacyMain =
+        'openedMessage' in legacyMsgsForOpt && typeof legacyMsgsForOpt.openedMessage === 'string'
+          ? legacyMsgsForOpt.openedMessage.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim().slice(0, 2000)
+          : DEFAULT_OPTION_OPEN_DESCRIPTION;
+      openDescription =
+        legacyMain && legacyWelcome
+          ? `${legacyMain}\n\n${legacyWelcome}`.slice(0, 4096)
+          : legacyMain || legacyWelcome;
+      openContent =
+        'openedContent' in legacyMsgsForOpt && typeof legacyMsgsForOpt.openedContent === 'string'
+          ? legacyMsgsForOpt.openedContent.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim().slice(0, 2000)
+          : DEFAULT_OPTION_OPEN_CONTENT;
+      openTitle =
+        'openedTitle' in legacyMsgsForOpt && typeof legacyMsgsForOpt.openedTitle === 'string'
+          ? legacyMsgsForOpt.openedTitle.replace(/\s+/g, ' ').trim().slice(0, 256)
+          : DEFAULT_OPTION_OPEN_TITLE;
+      openFooter =
+        'openedFooter' in legacyMsgsForOpt && typeof legacyMsgsForOpt.openedFooter === 'string'
+          ? legacyMsgsForOpt.openedFooter.replace(/\s+/g, ' ').trim().slice(0, 200)
+          : DEFAULT_OPTION_OPEN_FOOTER;
+    }
+
+    const openColor = cleanHexColor(item.openColor, color);
+
     options.push({
       id,
       label,
@@ -1209,10 +1261,11 @@ function sanitizeTicketPanel(raw, existing = null) {
         typeof item.description === 'string' ? item.description.replace(/\s+/g, ' ').trim().slice(0, 100) : '',
       emoji: typeof item.emoji === 'string' ? item.emoji.trim().slice(0, 64) : '',
       categoryId: catId,
-      welcomeMessage:
-        typeof item.welcomeMessage === 'string'
-          ? item.welcomeMessage.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim().slice(0, 1500)
-          : '',
+      openContent,
+      openTitle,
+      openDescription,
+      openFooter,
+      openColor,
       staffRoleIds: sanitizeSnowflakeArray(item.staffRoleIds, 30),
       enabled: item.enabled !== false,
     });

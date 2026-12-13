@@ -603,7 +603,7 @@ function App() {
   // RENDERIZAÇÃO (O Visual)
   // ==========================================
   return (
-    <div className={`app-wrapper ${temaClaro ? 'tema-claro' : ''} ${!rotaAdmin ? 'rota-home' : ''}`}>
+    <div className={`app-wrapper ${temaClaro ? 'tema-claro' : ''} ${rotaAdmin ? 'rota-admin' : 'rota-home'}`}>
       {/* Abertura breve com o livro -> logo Midiri SMP -> revela o site */}
       {!rotaAdmin && introFase !== 'done' && (
         <div
@@ -995,6 +995,8 @@ function App() {
           </div>
         </div>
       </footer>
+
+      <div id="midiri-overlay-root" className="midiri-overlay-root" />
     </div>
   );
 }

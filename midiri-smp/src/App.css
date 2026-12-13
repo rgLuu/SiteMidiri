@@ -112,6 +112,33 @@ body {
   transition: opacity 0.32s ease, transform 0.32s ease;
 }
 
+.conteudo-principal {
+  z-index: 2;
+}
+
+.midiri-overlay-root {
+  position: relative;
+  z-index: 1000;
+}
+
+/* Na área /admin o conteúdo aproveita a largura inteira da tela com espaçamento lateral confortável */
+.app-wrapper.rota-admin .header-interno,
+.app-wrapper.rota-admin .conteudo-principal,
+.app-wrapper.rota-admin .footer-interno {
+  max-width: none;
+  width: 100%;
+  padding-left: clamp(12px, 2.2vw, 32px);
+  padding-right: clamp(12px, 2.2vw, 32px);
+}
+
+.app-wrapper.com-botao-flutuante-embed .conteudo-principal {
+  padding-bottom: 92px;
+}
+
+.app-wrapper.com-botao-flutuante-embed .site-footer {
+  padding-bottom: 76px;
+}
+
 /* =========================================
    HEADER MODERNO E COMPACTO (TRAVADO EM TODAS AS TELAS)
 ========================================= */
@@ -952,6 +979,7 @@ body {
 ========================================= */
 .admin-shell {
   width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -960,7 +988,7 @@ body {
 
 .admin-shell > .admin-alerta-erro {
   width: 100%;
-  max-width: 1120px;
+  max-width: 100%;
   margin: 0 auto;
 }
 
@@ -1106,7 +1134,7 @@ body {
 
 .admin-cards-grid {
   width: 100%;
-  max-width: 1120px;
+  max-width: 100%;
   margin: 0 auto;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1176,7 +1204,7 @@ body {
 
 .admin-alerta-sucesso {
   width: 100%;
-  max-width: 1120px;
+  max-width: 100%;
   margin: 0 auto;
   padding: 12px 16px;
   border-radius: var(--raio-botao);
@@ -1193,7 +1221,8 @@ body {
 
 .admin-painel-secao {
   width: 100%;
-  max-width: 1120px;
+  max-width: 100%;
+  min-width: 0;
   margin: 0 auto;
   padding: clamp(18px, 2.2vw, 26px);
   border-radius: var(--raio-botao);
@@ -1373,6 +1402,7 @@ body {
 .admin-form-acoes {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
@@ -1428,6 +1458,7 @@ body {
 }
 
 .admin-campo {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1632,6 +1663,8 @@ body {
 .admin-punicoes-tabs {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: 6px;
   padding: 4px;
   border-radius: var(--raio-botao);
@@ -1719,6 +1752,8 @@ body {
 }
 
 .admin-punicao-card {
+  min-width: 0;
+  max-width: 100%;
   padding: 15px 16px;
   border-radius: var(--raio-botao);
   background: var(--bg-chat-box);
@@ -1837,6 +1872,8 @@ body {
    GERADOR DE EMBEDS (ESTÚDIO + PREVIEW DISCORD + MODAIS)
 ========================================= */
 .embed-salvos-bloco {
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -2037,7 +2074,7 @@ body {
   position: fixed;
   right: 24px;
   bottom: 24px;
-  z-index: 60;
+  z-index: 1000;
 }
 
 .embed-btn-substituir-fixo {
@@ -2054,6 +2091,7 @@ body {
 }
 
 .embed-editor-grupo {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -2086,6 +2124,8 @@ body {
 .embed-modo-switch {
   margin-top: 4px;
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: 4px;
   padding: 3px;
   border-radius: var(--raio-botao);
@@ -2454,7 +2494,7 @@ body {
 .admin-modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: 1100;
   background: rgba(0, 0, 0, 0.68);
   backdrop-filter: blur(5px);
   display: flex;
@@ -2848,6 +2888,8 @@ body {
 }
 
 .webhook-manager-card {
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -2965,7 +3007,7 @@ body {
 ========================================= */
 .admin-nav-modulos {
   width: 100%;
-  max-width: 1120px;
+  max-width: 100%;
   margin: 0 auto;
   display: flex;
   flex-wrap: wrap;
@@ -3121,6 +3163,8 @@ body {
 }
 
 .quiz-card {
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -3286,6 +3330,7 @@ body {
 }
 
 .ticket-card {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -3668,6 +3713,44 @@ body {
   flex-shrink: 0;
 }
 
+.ticket-opcao-abertura-bloco {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--raio-botao);
+  background: var(--bg-superficie-alt);
+  border: 1px solid var(--borda);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ticket-opcao-abertura-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(260px, 0.85fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.ticket-opcao-abertura-campos {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ticket-opcao-preview-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.discord-preview-btn.danger {
+  background: #da373c;
+  color: #ffffff;
+}
+
 .discord-preview-buttons {
   display: flex;
   flex-wrap: wrap;
@@ -3762,6 +3845,8 @@ body {
 }
 
 .bot-text-card {
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -3981,7 +4066,9 @@ body {
 
 .playtime-tabela-wrap {
   width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   border-radius: var(--raio-botao);
   border: 1px solid var(--borda);
   background: var(--bg-chat-box);
@@ -3989,6 +4076,7 @@ body {
 
 .playtime-tabela {
   width: 100%;
+  min-width: 540px;
   border-collapse: collapse;
   font-size: 0.88rem;
 }
@@ -4131,6 +4219,8 @@ body {
 }
 
 .playtime-grupo-card {
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -4198,6 +4288,22 @@ body {
   }
 }
 
+@media (min-width: 1500px) {
+  .admin-modulos-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1120px) {
+  .admin-campos-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .playtime-resumo-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 960px) {
   .container {
     grid-template-columns: 1fr;
@@ -4216,11 +4322,38 @@ body {
   .webhook-presets-grid,
   .webhook-create-layout,
   .webhook-lote-linha,
+  .ticket-opcao-abertura-grid,
   .playtime-resumo-grid,
   .playtime-grupos-grid,
   .quiz-editor-meta-grid,
   .tickets-cards-grid {
     grid-template-columns: 1fr;
+  }
+
+  .admin-punicoes-controles {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .quiz-filtro-select {
+    min-width: 0;
+    flex: 1 1 180px;
+    width: 100%;
+  }
+
+  .ticket-quick-switch-item {
+    min-width: 0;
+    max-width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .embed-foco-barra {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .embed-foco-barra .admin-form-acoes {
+    justify-content: flex-start;
   }
 
   .embed-acao-flutuante-fixa {
@@ -4246,6 +4379,7 @@ body {
 
   .admin-busca-punicoes {
     max-width: 100%;
+    min-width: 0;
     width: 100%;
   }
 
@@ -4278,6 +4412,72 @@ body {
   }
 }
 
+@media (max-width: 640px) {
+  .admin-painel-secao {
+    padding: 14px 12px;
+    gap: 14px;
+  }
+
+  .admin-nav-modulos {
+    gap: 6px;
+  }
+
+  .admin-nav-modulo-btn {
+    padding: 8px 11px;
+    font-size: 0.8rem;
+    gap: 6px;
+  }
+
+  .header-admin-dropdown {
+    max-width: calc(100vw - 24px);
+  }
+
+  .discord-embed-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .discord-embed-field.inline {
+    grid-column: 1 / -1;
+  }
+
+  .discord-embed-body-row {
+    flex-direction: column;
+  }
+
+  .embed-salvo-chip {
+    width: 100%;
+  }
+
+  .embed-acao-flutuante-fixa {
+    left: 12px;
+    right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    display: flex;
+    justify-content: flex-end;
+    pointer-events: none;
+  }
+
+  .embed-btn-substituir-fixo {
+    pointer-events: auto;
+    max-width: 100%;
+    padding: 10px 14px;
+    font-size: 0.84rem;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .admin-modal-backdrop {
+    padding: 12px;
+  }
+
+  .admin-modal-card {
+    max-width: min(460px, 100%);
+    max-height: 88dvh;
+    overflow-y: auto;
+    padding: 18px;
+  }
+}
+
 @media (max-width: 480px) {
   .header-interno {
     min-height: 60px;
@@ -4303,6 +4503,32 @@ body {
 
   .logo:hover {
     transform: scale(1.5);
+  }
+
+  .playtime-resumo-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-modal-acoes {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .admin-modal-acoes button {
+    width: 100%;
+  }
+
+  .embed-rodape-extras {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .embed-rodape-extras .admin-form-acoes {
+    width: 100%;
+  }
+
+  .embed-rodape-extras .admin-form-acoes button {
+    flex: 1 1 auto;
   }
 
   .mensagens-jogo {

@@ -2,6 +2,11 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.13.9] - 2026-12-13 - Configuração de Tickets e Layout Admin
+- **Configuração de abertura exclusiva por categoria de ticket:** cada categoria agora possui seus próprios campos opcionais de mensagem de abertura (texto fora da embed, título, descrição, rodapé e cor) com **pré-visualização em tempo real no estilo do Discord**.
+- **Remoção de campos duplicados:** removidos os campos globais de mensagem de abertura na parte inferior da configuração de tickets; o bot agora lê exclusivamente a opção/categoria escolhida, omitindo a embed quando todos os campos da embed estão vazios.
+- **Largura total e responsividade no `/admin`:** liberada a largura máxima nas rotas administrativas com espaçamento lateral confortável, tabelas com rolagem horizontal interna no mobile e correção de `stacking context`/`z-index` + portal para o botão fixo **Substituir no Discord** permanecer sempre acima do rodapé.
+
 ## [v0.13.8] - 2026-12-13 - top horas
 - Nova aba **Top Horas** no painel administrativo exibindo o ranking semanal de horas jogadas por profissão reutilizando exatamente os mesmos cálculos e base de dados do comando `/profhorasjog` do **MidiriBOT**.
 - Endpoints protegidos por autenticação de administrador (`GET /api/admin/bot/playtime/professions` e `POST /api/admin/bot/playtime/professions/refresh`) com sincronização automática e atualização sob demanda.
