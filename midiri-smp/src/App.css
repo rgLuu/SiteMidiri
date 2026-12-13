@@ -3583,8 +3583,8 @@ body {
 .ticket-opcao-editor {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 13px;
+  gap: 12px;
+  padding: 16px;
   border-radius: var(--raio-botao);
   background: var(--bg-chat-box);
   border: 1px solid var(--borda);
@@ -3596,10 +3596,38 @@ body {
   border-style: dashed;
 }
 
+.ticket-opcao-header {
+  padding-bottom: 12px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--borda-forte);
+}
+
 .ticket-opcao-titulo-linha {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ticket-opcao-titulo {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--texto-principal);
+  word-break: break-word;
+}
+
+.ticket-opcao-titulo-sep {
+  color: var(--texto-mutado);
+  font-weight: 500;
+}
+
+.ticket-opcao-titulo-nome {
+  color: var(--roxo-brilho);
+  font-weight: 600;
 }
 
 .ticket-opt-toggle {
@@ -3801,13 +3829,6 @@ body {
   max-width: 100%;
 }
 
-.ticket-opcao-abertura-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(260px, 0.85fr);
-  gap: 14px;
-  align-items: start;
-}
-
 .ticket-opcao-abertura-campos {
   display: flex;
   flex-direction: column;
@@ -3821,56 +3842,29 @@ body {
   margin-top: 14px;
 }
 
-.ticket-previews-pilha {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.ticket-preview-bloco {
+.ticket-opcao-preview-rodape {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--borda-forte);
   min-width: 0;
 }
 
-.ticket-preview-bloco + .ticket-preview-bloco {
-  padding-top: 16px;
-  border-top: 1px solid var(--borda);
-}
-
-.ticket-preview-cat-tabs {
+.ticket-opcao-preview-cabecalho {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 
-.ticket-preview-cat-btn {
-  padding: 5px 10px;
-  border-radius: var(--raio-pill);
-  border: 1px solid var(--borda);
-  background: var(--bg-superficie);
+.ticket-opcao-preview-cabecalho h6 {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 700;
   color: var(--texto-secundario);
-  font-family: inherit;
-  font-size: 0.78rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: border-color 0.2s, background 0.2s, color 0.2s;
-}
-
-.ticket-preview-cat-btn:hover {
-  border-color: var(--borda-roxa);
-  color: var(--texto-principal);
-}
-
-.ticket-preview-cat-btn.ativa {
-  border-color: var(--roxo-claro);
-  background: var(--roxo-suave);
-  color: var(--texto-principal);
-}
-
-.ticket-opcao-editor.em-preview {
-  border-color: var(--borda-roxa);
 }
 
 .discord-preview-btn.danger {
@@ -4596,7 +4590,6 @@ body {
   .webhook-presets-grid,
   .webhook-create-layout,
   .webhook-lote-linha,
-  .ticket-opcao-abertura-grid,
   .ticket-roles-duplo-grid,
   .scheduled-datetime-grid,
   .playtime-resumo-grid,
