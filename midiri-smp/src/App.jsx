@@ -186,6 +186,9 @@ function App() {
   const [mostrarBotaoNovas, setMostrarBotaoNovas] = useState(false);
   const [rotaAdmin, setRotaAdmin] = useState(() => obterEstadoUrl().isAdminRoute);
   const [erroOAuth, setErroOAuth] = useState(() => obterEstadoUrl().erroOAuth);
+  const [menuPerfilAberto, setMenuPerfilAberto] = useState(false);
+  const [saindoAdmin, setSaindoAdmin] = useState(false);
+  const [avatarHeaderErroUrl, setAvatarHeaderErroUrl] = useState(null);
   const [introFase, setIntroFase] = useState(() => {
     if (obterEstadoUrl().isAdminRoute) return 'done';
     if (
@@ -244,6 +247,7 @@ function App() {
 
   const chatBoxRef = useRef(null);
   const autoScrollRef = useRef(true);
+  const perfilMenuRef = useRef(null);
 
   // ==========================================
   // EFEITO 0: Sessão Administrativa e Navegação (/admin)
@@ -451,18 +455,32 @@ function App() {
   }, [mensagens]);
 
   // ==========================================
-  // EFEITO 3: Tecla Escape fecha drawer
+  // EFEITO 3: Tecla Escape fecha drawer/menu e clique fora fecha menu de perfil
   // ==========================================
   useEffect(() => {
-    if (!drawerAberto) return undefined;
+    if (!drawerAberto && !menuPerfilAberto) return undefined;
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
-        setDrawerAberto(false);
+        if (drawerAberto) setDrawerAberto(false);
+        if (menuPerfilAberto) setMenuPerfilAberto(false);
+      }
+    };
+    const onMouseDown = (e) => {
+      if (
+        menuPerfilAberto &&
+        perfilMenuRef.current &&
+        !perfilMenuRef.current.contains(e.target)
+      ) {
+        setMenuPerfilAberto(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [drawerAberto]);
+    document.addEventListener('mousedown', onMouseDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onMouseDown);
+    };
+  }, [drawerAberto, menuPerfilAberto]);
 
   const rolarParaFinal = () => {
     const el = chatBoxRef.current;
@@ -474,6 +492,7 @@ function App() {
 
   const navegarPara = (caminho) => {
     setDrawerAberto(false);
+    setMenuPerfilAberto(false);
     if (window.location.pathname + window.location.search !== caminho) {
       window.history.pushState({}, '', caminho);
     }
@@ -497,6 +516,7 @@ function App() {
   };
 
   const encerrarSessaoAdmin = async () => {
+    setSaindoAdmin(true);
     try {
       await fetch('/api/auth/logout', {
         method: 'POST',
@@ -504,6 +524,9 @@ function App() {
       });
     } catch {
       // Ignora erro de rede ao encerrar sessão local
+    } finally {
+      setSaindoAdmin(false);
+      setMenuPerfilAberto(false);
     }
     setAuthAdmin((prev) => ({
       ...prev,
@@ -565,6 +588,16 @@ function App() {
     playerList.length > 0
       ? `Online: ${playerList.map((p) => p.name).join(', ')}`
       : undefined;
+
+  const mostrarPerfilHeader = Boolean(
+    rotaAdmin && authAdmin.authenticated && authAdmin.isAdmin
+  );
+  const iniciaisAdminHeader = (authAdmin.user?.name || 'A')
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((parte) => parte[0].toUpperCase())
+    .join('');
 
   // ==========================================
   // RENDERIZAÇÃO (O Visual)
@@ -628,16 +661,73 @@ function App() {
             )}
           </div>
 
-          <button
-            type="button"
-            className="btn-links-header"
-            onClick={() => setDrawerAberto(true)}
-            aria-expanded={drawerAberto}
-            aria-controls="barra-links-relacionados"
-          >
-            <IconeLinks />
-            <span>Links relacionados</span>
-          </button>
+          {mostrarPerfilHeader ? (
+            <div className="header-admin-perfil-wrap" ref={perfilMenuRef}>
+              <button
+                type="button"
+                className="header-admin-avatar-btn"
+                onClick={() => setMenuPerfilAberto((prev) => !prev)}
+                aria-haspopup="menu"
+                aria-expanded={menuPerfilAberto}
+                aria-label="Menu da conta administrativa"
+                title={authAdmin.user?.name || 'Conta administrativa'}
+              >
+                {authAdmin.user?.picture && avatarHeaderErroUrl !== authAdmin.user.picture ? (
+                  <img
+                    src={authAdmin.user.picture}
+                    alt={authAdmin.user.name || 'Administrador'}
+                    className="header-admin-avatar"
+                    referrerPolicy="no-referrer"
+                    onError={() => setAvatarHeaderErroUrl(authAdmin.user.picture)}
+                  />
+                ) : (
+                  <span
+                    className="header-admin-avatar header-admin-avatar-fallback"
+                    aria-hidden="true"
+                  >
+                    {iniciaisAdminHeader}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                className="header-admin-voltar-link"
+                onClick={() => navegarPara('/')}
+              >
+                Voltar
+              </button>
+
+              {menuPerfilAberto && (
+                <div className="header-admin-dropdown" role="menu">
+                  <div className="header-admin-dropdown-info">
+                    <strong>{authAdmin.user?.name || 'Administrador'}</strong>
+                    <span>{authAdmin.user?.email}</span>
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="header-admin-dropdown-sair"
+                    onClick={encerrarSessaoAdmin}
+                    disabled={saindoAdmin}
+                  >
+                    {saindoAdmin ? 'Saindo...' : 'Sair'}
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="btn-links-header"
+              onClick={() => setDrawerAberto(true)}
+              aria-expanded={drawerAberto}
+              aria-controls="barra-links-relacionados"
+            >
+              <IconeLinks />
+              <span>Links relacionados</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -647,7 +737,6 @@ function App() {
             auth={authAdmin}
             erroOAuth={erroOAuth}
             onVoltarSite={() => navegarPara('/')}
-            onLogout={encerrarSessaoAdmin}
             onIniciarLogin={iniciarLoginGoogle}
             onLimparErro={limparErroOAuth}
           />

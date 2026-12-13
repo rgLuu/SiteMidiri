@@ -97,16 +97,6 @@ function IconeBot() {
   );
 }
 
-function formatarUptime(segundos) {
-  const total = Math.max(0, Number(segundos) || 0);
-  const dias = Math.floor(total / 86400);
-  const horas = Math.floor((total % 86400) / 3600);
-  const mins = Math.floor((total % 3600) / 60);
-  if (dias > 0) return `${dias}d ${horas}h ${mins}m`;
-  if (horas > 0) return `${horas}h ${mins}m`;
-  return `${mins} min`;
-}
-
 function formatarDataHoraCurta(iso) {
   if (!iso) return 'Nunca';
   const dt = new Date(iso);
@@ -182,13 +172,11 @@ export default function AdminPanel({
   auth,
   erroOAuth,
   onVoltarSite,
-  onLogout,
   onIniciarLogin,
   onLimparErro,
 }) {
   const [overview, setOverview] = useState(null);
   const [carregandoOverview, setCarregandoOverview] = useState(false);
-  const [saindo, setSaindo] = useState(false);
   const [avatarFalhou, setAvatarFalhou] = useState(false);
 
   const [schema, setSchema] = useState([]);
@@ -587,15 +575,6 @@ export default function AdminPanel({
     }
   };
 
-  const handleSair = async () => {
-    setSaindo(true);
-    try {
-      await onLogout();
-    } finally {
-      setSaindo(false);
-    }
-  };
-
   if (auth.loading) {
     return (
       <section className="admin-shell" aria-label="Verificando acesso administrativo">
@@ -657,15 +636,8 @@ export default function AdminPanel({
 
   const adminUser = overview?.admin || auth.user;
   const primeiroNome = (adminUser?.name || 'Admin').split(' ')[0];
-  const iniciais = (adminUser?.name || 'A')
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((parte) => parte[0].toUpperCase())
-    .join('');
 
   const statusMc = overview?.minecraft;
-  const statusSite = overview?.site;
   const statusBotAtual = botStatus || overview?.bot;
 
   const badgeBot = !statusBotAtual?.secretConfigured
@@ -678,47 +650,6 @@ export default function AdminPanel({
 
   return (
     <section className="admin-shell" aria-label="Painel administrativo do MidiriBOT">
-      <div className="admin-recepcao-topo">
-        <div className="admin-identidade">
-          {adminUser?.picture && !avatarFalhou ? (
-            <img
-              src={adminUser.picture}
-              alt={adminUser.name || 'Administrador'}
-              className="admin-avatar"
-              referrerPolicy="no-referrer"
-              onError={() => setAvatarFalhou(true)}
-            />
-          ) : (
-            <div className="admin-avatar admin-avatar-fallback" aria-hidden="true">
-              {iniciais}
-            </div>
-          )}
-
-          <div className="admin-identidade-texto">
-            <div className="admin-badges-linha">
-              <span className="pill-roxo">Administrador</span>
-              <span className="pill-admin-verificado">Google OAuth verificado</span>
-            </div>
-            <h1>Olá, {primeiroNome}!</h1>
-            <p className="admin-email-texto">{adminUser?.email}</p>
-          </div>
-        </div>
-
-        <div className="admin-topo-acoes">
-          <button type="button" className="btn-admin-secundario" onClick={onVoltarSite}>
-            Voltar ao site
-          </button>
-          <button
-            type="button"
-            className="btn-admin-sair"
-            onClick={handleSair}
-            disabled={saindo}
-          >
-            {saindo ? 'Saindo...' : 'Sair'}
-          </button>
-        </div>
-      </div>
-
       {/* Cards de resumo de status */}
       <div className="admin-cards-grid">
         <article className="admin-info-card">
@@ -768,23 +699,6 @@ export default function AdminPanel({
               {carregandoOverview
                 ? '--'
                 : `${statusMc?.playersOnline ?? 0}/${statusMc?.playersMax || '--'}`}
-            </strong>
-          </div>
-        </article>
-
-        <article className="admin-info-card">
-          <div className="admin-card-cabecalho">
-            <h3>Segurança da Sessão</h3>
-            <span className="pill-admin-verificado">Ativa</span>
-          </div>
-          <p className="admin-card-desc">
-            Sessão assinada em cookie HttpOnly com verificação estrita de conta administrativa no
-            servidor em todas as rotas protegidas.
-          </p>
-          <div className="admin-card-rodape">
-            <span>Uptime do site:</span>
-            <strong>
-              {carregandoOverview ? '--' : formatarUptime(statusSite?.uptimeSec)}
             </strong>
           </div>
         </article>
@@ -1088,6 +1002,7 @@ export default function AdminPanel({
                             alt=""
                             className="discord-embed-author-icon"
                             referrerPolicy="no-referrer"
+                            onError={() => setAvatarFalhou(true)}
                           />
                         ) : (
                           <img src="/midiri-logo.png" alt="" className="discord-embed-author-icon" />
