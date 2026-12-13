@@ -15,7 +15,7 @@ const EMBED_ID_RE = /^[a-zA-Z0-9_-]{4,64}$/;
 const HEX_COLOR_RE = /^#?[0-9a-fA-F]{6}$/;
 const HTTP_URL_RE = /^https?:\/\/\S+$/i;
 const DISCORD_WEBHOOK_URL_RE =
-  /^https:\/\/(?:(?:ptb|canary)\.)?(?:discord|discordapp)\.com\/api\/webhooks\/\d{15,22}\/[A-Za-z0-9_.-]+\/?$/i;
+  /^https:\/\/(?:(?:ptb|canary)\.)?(?:discord|discordapp)\.com\/api\/webhooks\/\d{15,22}\/[A-Za-z0-9_.-]+(?:\/?(?:\?[^\s]*)?)$/i;
 
 export const DEFAULT_WELCOME_DESCRIPTION = [
   '﹕﹒๑ ﹕Estamos felizes que queira fazer parte do Universo de Midiri!﹕๑﹒ ﹕',
@@ -345,7 +345,34 @@ function sanitizeChannels(rawChannels) {
       typeof ch.category === 'string' && ch.category.trim()
         ? ch.category.trim().slice(0, 64)
         : null;
-    out.push({ id, name, category });
+    out.push({ id, name, category, isForum: Boolean(ch.isForum) });
+  }
+  return out;
+}
+
+function sanitizeThreads(rawThreads) {
+  if (!Array.isArray(rawThreads)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const th of rawThreads.slice(0, 300)) {
+    if (!th || typeof th !== 'object') continue;
+    const id = String(th.id || '').trim();
+    const name = String(th.name || '').trim().slice(0, 64);
+    if (!SNOWFLAKE_RE.test(id) || !name || seen.has(id)) continue;
+    seen.add(id);
+    const parentIdRaw = th.parentId ? String(th.parentId).trim() : '';
+    const parentId = SNOWFLAKE_RE.test(parentIdRaw) ? parentIdRaw : null;
+    const parentName =
+      typeof th.parentName === 'string' && th.parentName.trim()
+        ? th.parentName.trim().slice(0, 64)
+        : null;
+    out.push({
+      id,
+      name,
+      parentId,
+      parentName,
+      isForumPost: Boolean(th.isForumPost),
+    });
   }
   return out;
 }
@@ -373,9 +400,170 @@ function cleanHttpUrl(raw, maxLen = 500) {
   return text && HTTP_URL_RE.test(text) ? text : '';
 }
 
+function extractThreadIdFromWebhookUrl(raw) {
+  const text = cleanText(raw, 500);
+  if (!text || !DISCORD_WEBHOOK_URL_RE.test(text)) return null;
+  try {
+    const parsed = new URL(text);
+    const tid = (parsed.searchParams.get('thread_id') || '').trim();
+    return SNOWFLAKE_RE.test(tid) ? tid : null;
+  } catch {
+    return null;
+  }
+}
+
 function cleanWebhookUrl(raw) {
-  const text = cleanText(raw, 300);
-  return text && DISCORD_WEBHOOK_URL_RE.test(text) ? text.replace(/\/+$/, '') : '';
+  const text = cleanText(raw, 500);
+  if (!text || !DISCORD_WEBHOOK_URL_RE.test(text)) return '';
+  return text.split('?')[0].split('#')[0].replace(/\/+$/, '');
+}
+
+export function buildDiscordWebhookRequestUrl(
+  baseWebhookUrl,
+  { threadId = null, wait = false, messageId = null } = {}
+) {
+  const cleanBase = cleanWebhookUrl(baseWebhookUrl);
+  if (!cleanBase) {
+    throw Object.assign(new Error('URL de Webhook inválida.'), { statusCode: 400 });
+  }
+  const cleanMsgId = messageId ? String(messageId).trim() : '';
+  const targetUrl =
+    cleanMsgId && SNOWFLAKE_RE.test(cleanMsgId)
+      ? `${cleanBase}/messages/${cleanMsgId}`
+      : cleanBase;
+  const url = new URL(targetUrl);
+  if (wait && !cleanMsgId) {
+    url.searchParams.set('wait', 'true');
+  }
+  const cleanThread = threadId ? String(threadId).trim() : '';
+  if (cleanThread && SNOWFLAKE_RE.test(cleanThread)) {
+    url.searchParams.set('thread_id', cleanThread);
+  }
+  return url.toString();
+}
+
+function buildDiscordWebhookEmbedObject(embedData) {
+  if (!embedData || typeof embedData !== 'object') return null;
+  const out = {};
+  if (embedData.title) out.title = embedData.title;
+  if (embedData.url) out.url = embedData.url;
+  if (embedData.description) out.description = embedData.description;
+  const colorHex = cleanHexColor(embedData.color, '#9333ea').slice(1);
+  const colorInt = Number.parseInt(colorHex, 16);
+  if (embedData.authorName) {
+    out.author = {
+      name: embedData.authorName,
+      ...(embedData.authorUrl ? { url: embedData.authorUrl } : {}),
+      ...(embedData.authorIconUrl ? { icon_url: embedData.authorIconUrl } : {}),
+    };
+  }
+  if (embedData.thumbnailUrl) out.thumbnail = { url: embedData.thumbnailUrl };
+  if (embedData.imageUrl) out.image = { url: embedData.imageUrl };
+  if (embedData.footerText) {
+    out.footer = {
+      text: embedData.footerText,
+      ...(embedData.footerIconUrl ? { icon_url: embedData.footerIconUrl } : {}),
+    };
+  }
+  if (embedData.timestamp) {
+    out.timestamp = new Date().toISOString();
+  }
+  if (Array.isArray(embedData.fields) && embedData.fields.length > 0) {
+    out.fields = embedData.fields.map((f) => ({
+      name: f.name || '\u200b',
+      value: f.value || '\u200b',
+      inline: Boolean(f.inline),
+    }));
+  }
+  const hasContent = Boolean(
+    out.title ||
+      out.description ||
+      out.author ||
+      out.thumbnail ||
+      out.image ||
+      out.footer ||
+      (Array.isArray(out.fields) && out.fields.length > 0)
+  );
+  if (!hasContent) return null;
+  out.color = Number.isFinite(colorInt) ? colorInt : 0x9333ea;
+  return out;
+}
+
+async function deleteMessageViaDirectWebhook(record) {
+  const delivery = record?.lastDelivery;
+  if (!delivery || !delivery.messageId || !delivery.webhookUrlUsed || !record?.webhookUrl) {
+    return false;
+  }
+  const prevThreadId = delivery.threadId || record.threadId || null;
+  const url = buildDiscordWebhookRequestUrl(record.webhookUrl, {
+    messageId: delivery.messageId,
+    threadId: prevThreadId,
+  });
+  try {
+    const resp = await fetch(url, { method: 'DELETE' });
+    return resp.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function publishEmbedViaDirectWebhook(record, { replacePrevious = true } = {}) {
+  const embedObj = buildDiscordWebhookEmbedObject(record.embed);
+  const contentText = record.content || '';
+  if (!embedObj && !contentText) {
+    throw Object.assign(
+      new Error('Preencha pelo menos um campo do embed (título, descrição, imagem, etc.) ou o texto da mensagem.'),
+      { statusCode: 400 }
+    );
+  }
+  let deletedOld = false;
+  if (replacePrevious && record.lastDelivery?.messageId) {
+    deletedOld = await deleteMessageViaDirectWebhook(record);
+  }
+  const url = buildDiscordWebhookRequestUrl(record.webhookUrl, {
+    threadId: record.threadId || null,
+    wait: true,
+  });
+  const payload = {
+    username: record.webhookName || 'Midiri SMP',
+  };
+  if (record.webhookAvatarUrl) payload.avatar_url = record.webhookAvatarUrl;
+  if (contentText) payload.content = contentText;
+  if (embedObj) payload.embeds = [embedObj];
+
+  const resp = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '');
+    throw Object.assign(
+      new Error(`Discord recusou o envio do webhook (${resp.status})${errText ? `: ${errText.slice(0, 180)}` : '.'}`),
+      { statusCode: 400 }
+    );
+  }
+  const msgData = await resp.json().catch(() => ({}));
+  const sentMsgId = msgData?.id ? String(msgData.id) : null;
+  const sentChannelId = msgData?.channel_id ? String(msgData.channel_id) : null;
+  const nowIso = new Date().toISOString();
+  const nextRecord = {
+    ...record,
+    lastDelivery:
+      sentMsgId && SNOWFLAKE_RE.test(sentMsgId)
+        ? {
+            channelId: record.channelId || sentChannelId || null,
+            threadId: record.threadId || null,
+            messageId: sentMsgId,
+            sendMode: 'webhook',
+            webhookId: msgData?.webhook_id && SNOWFLAKE_RE.test(String(msgData.webhook_id)) ? String(msgData.webhook_id) : null,
+            webhookUrlUsed: true,
+            sentAt: nowIso,
+          }
+        : null,
+    updatedAt: nowIso,
+  };
+  return { ok: true, embed: nextRecord, deletedOld };
 }
 
 function cleanHexColor(raw, fallback = '#9333ea') {
@@ -403,10 +591,25 @@ export function sanitizeEmbedRecord(raw, existingRecord = null) {
   const name = cleanText(raw.name, 80) || 'Embed sem título';
   const rawChannel = raw.channelId === null || raw.channelId === undefined ? '' : String(raw.channelId).trim();
   const channelId = SNOWFLAKE_RE.test(rawChannel) ? rawChannel : null;
+  const rawThread =
+    raw.threadId !== undefined
+      ? raw.threadId
+      : raw.thread_id !== undefined
+        ? raw.thread_id
+        : '';
+  const rawThreadText = rawThread === null || rawThread === undefined ? '' : String(rawThread).trim();
+  if (rawThreadText && !SNOWFLAKE_RE.test(rawThreadText)) {
+    throw Object.assign(
+      new Error('ID do tópico (thread_id) inválido. Informe apenas números (15 a 22 dígitos).'),
+      { statusCode: 400 }
+    );
+  }
+  const rawWebhookUrlText = cleanText(raw.webhookUrl, 500);
+  const threadId = (rawThreadText && SNOWFLAKE_RE.test(rawThreadText) ? rawThreadText : null)
+    || extractThreadIdFromWebhookUrl(rawWebhookUrlText);
   const sendMode = String(raw.sendMode || '').trim().toLowerCase() === 'webhook' ? 'webhook' : 'bot';
   const webhookName = cleanText(raw.webhookName, 80) || 'Midiri SMP';
   const webhookAvatarUrl = cleanHttpUrl(raw.webhookAvatarUrl);
-  const rawWebhookUrlText = cleanText(raw.webhookUrl, 300);
   if (rawWebhookUrlText && !DISCORD_WEBHOOK_URL_RE.test(rawWebhookUrlText)) {
     throw Object.assign(
       new Error('URL de Webhook inválida. Use uma URL oficial https://discord.com/api/webhooks/...'),
@@ -456,10 +659,12 @@ export function sanitizeEmbedRecord(raw, existingRecord = null) {
   if (srcDelivery && typeof srcDelivery === 'object') {
     const msgId = String(srcDelivery.messageId || '').trim();
     const delCh = String(srcDelivery.channelId || '').trim();
+    const delThread = String(srcDelivery.threadId || srcDelivery.thread_id || '').trim();
     const whId = String(srcDelivery.webhookId || '').trim();
     if (SNOWFLAKE_RE.test(msgId)) {
       lastDelivery = {
         channelId: SNOWFLAKE_RE.test(delCh) ? delCh : null,
+        threadId: SNOWFLAKE_RE.test(delThread) ? delThread : null,
         messageId: msgId,
         sendMode: srcDelivery.sendMode === 'webhook' ? 'webhook' : 'bot',
         webhookId: SNOWFLAKE_RE.test(whId) ? whId : null,
@@ -487,6 +692,7 @@ export function sanitizeEmbedRecord(raw, existingRecord = null) {
     id,
     name,
     channelId,
+    threadId,
     sendMode,
     webhookName,
     webhookAvatarUrl,
@@ -517,13 +723,28 @@ export function sanitizeWebhookRecord(raw, existingRecord = null) {
   const avatarUrl = cleanHttpUrl(raw.avatarUrl);
   const rawChannel = raw.channelId === null || raw.channelId === undefined ? '' : String(raw.channelId).trim();
   const channelId = SNOWFLAKE_RE.test(rawChannel) ? rawChannel : null;
-  const rawWebhookUrlText = cleanText(raw.webhookUrl, 300);
+  const rawThread =
+    raw.threadId !== undefined
+      ? raw.threadId
+      : raw.thread_id !== undefined
+        ? raw.thread_id
+        : '';
+  const rawThreadText = rawThread === null || rawThread === undefined ? '' : String(rawThread).trim();
+  if (rawThreadText && !SNOWFLAKE_RE.test(rawThreadText)) {
+    throw Object.assign(
+      new Error('ID do tópico (thread_id) inválido. Informe apenas números (15 a 22 dígitos).'),
+      { statusCode: 400 }
+    );
+  }
+  const rawWebhookUrlText = cleanText(raw.webhookUrl, 500);
   if (rawWebhookUrlText && !DISCORD_WEBHOOK_URL_RE.test(rawWebhookUrlText)) {
     throw Object.assign(
       new Error('URL de Webhook inválida. Use uma URL oficial https://discord.com/api/webhooks/...'),
       { statusCode: 400 }
     );
   }
+  const threadId = (rawThreadText && SNOWFLAKE_RE.test(rawThreadText) ? rawThreadText : null)
+    || extractThreadIdFromWebhookUrl(rawWebhookUrlText);
   const webhookUrl = cleanWebhookUrl(rawWebhookUrlText);
 
   const createdAt =
@@ -542,6 +763,7 @@ export function sanitizeWebhookRecord(raw, existingRecord = null) {
     name,
     avatarUrl,
     channelId,
+    threadId,
     webhookUrl,
     createdAt,
     updatedAt,
@@ -1192,6 +1414,7 @@ class BotConfigService {
       guildId: null,
     };
     this.channels = [];
+    this.threads = [];
     this.categories = [];
     this.roles = [];
     this.punishments = sanitizePunishments(null);
@@ -1252,6 +1475,9 @@ class BotConfigService {
       if (Array.isArray(raw?.channels)) {
         this.channels = sanitizeChannels(raw.channels);
       }
+      if (Array.isArray(raw?.threads)) {
+        this.threads = sanitizeThreads(raw.threads);
+      }
       if (Array.isArray(raw?.categories)) {
         this.categories = sanitizeCategories(raw.categories);
       }
@@ -1292,6 +1518,7 @@ class BotConfigService {
           fields: this.fields,
           botMeta: this.botMeta,
           channels: this.channels,
+          threads: this.threads,
           categories: this.categories,
           roles: this.roles,
           punishments: this.punishments,
@@ -1567,6 +1794,59 @@ class BotConfigService {
     return record;
   }
 
+  upsertWebhooksBatchFromAdmin(rawWebhooks, adminEmail) {
+    if (!Array.isArray(rawWebhooks) || rawWebhooks.length === 0) {
+      throw Object.assign(new Error('Informe pelo menos 1 webhook para salvar em lote.'), {
+        statusCode: 400,
+      });
+    }
+    if (rawWebhooks.length > 50) {
+      throw Object.assign(new Error('Você pode salvar no máximo 50 webhooks por lote.'), {
+        statusCode: 400,
+      });
+    }
+
+    const nowIso = new Date().toISOString();
+    const validated = [];
+    for (let idx = 0; idx < rawWebhooks.length; idx += 1) {
+      const item = rawWebhooks[idx];
+      try {
+        const existing = item?.id ? this.webhooksMap.get(String(item.id).trim()) || null : null;
+        const record = sanitizeWebhookRecord(
+          {
+            ...item,
+            updatedAt: nowIso,
+            updatedBy: `site:${adminEmail}`,
+          },
+          existing
+        );
+        validated.push(record);
+      } catch (err) {
+        const msg = err?.message || 'Dados inválidos.';
+        throw Object.assign(new Error(`Webhook #${idx + 1}: ${msg}`), { statusCode: 400 });
+      }
+    }
+
+    for (const record of validated) {
+      this.webhooksMap.set(record.id, record);
+      delete this.deletedWebhooks[record.id];
+    }
+    this.saveToTempCache();
+
+    this.broadcastToBotSse({
+      type: 'webhooks_update',
+      webhooks: this.exportWebhooksSyncState(),
+      serverTime: nowIso,
+    });
+    this.broadcastToAdminSse({
+      type: 'webhooks_update',
+      webhooks: this.listWebhooks(),
+      botStatus: this.getBotStatus(),
+      serverTime: nowIso,
+    });
+    return validated;
+  }
+
   deleteWebhookLocally(webhookId) {
     const wid = String(webhookId || '').trim();
     if (!EMBED_ID_RE.test(wid)) {
@@ -1638,6 +1918,7 @@ class BotConfigService {
       fields: this.fields,
       botStatus: this.getBotStatus(),
       channels: this.channels,
+      threads: this.threads,
       categories: this.categories,
       roles: this.roles,
       punishments: this.punishments,
@@ -1847,6 +2128,9 @@ class BotConfigService {
             if (Array.isArray(body.botMeta.channels)) {
               this.channels = sanitizeChannels(body.botMeta.channels);
             }
+            if (Array.isArray(body.botMeta.threads)) {
+              this.threads = sanitizeThreads(body.botMeta.threads);
+            }
             if (Array.isArray(body.botMeta.categories)) {
               this.categories = sanitizeCategories(body.botMeta.categories);
             }
@@ -1888,6 +2172,7 @@ class BotConfigService {
             fields: this.fields,
             botStatus: this.getBotStatus(),
             channels: this.channels,
+            threads: this.threads,
             categories: this.categories,
             roles: this.roles,
             punishments: this.punishments,
@@ -2109,6 +2394,45 @@ class BotConfigService {
           const savedDraft = this.upsertEmbedFromAdmin(body?.embed || body, session.email);
           const replacePrevious = body?.replacePrevious !== false;
 
+          if (
+            this.botSseClients.size === 0 &&
+            savedDraft.sendMode === 'webhook' &&
+            savedDraft.webhookUrl
+          ) {
+            const directResult = await publishEmbedViaDirectWebhook(savedDraft, {
+              replacePrevious,
+            });
+            const updatedRecord = sanitizeEmbedRecord(
+              {
+                ...directResult.embed,
+                updatedBy: `site:${session.email}`,
+              },
+              savedDraft
+            );
+            this.embedsMap.set(updatedRecord.id, updatedRecord);
+            delete this.deletedEmbeds[updatedRecord.id];
+            this.saveToTempCache();
+            const nowIso = updatedRecord.updatedAt || new Date().toISOString();
+            this.broadcastToBotSse({
+              type: 'embeds_update',
+              embeds: this.exportEmbedsSyncState(),
+              serverTime: nowIso,
+            });
+            this.broadcastToAdminSse({
+              type: 'embeds_update',
+              embeds: this.listEmbeds(),
+              botStatus: this.getBotStatus(),
+              serverTime: nowIso,
+            });
+            sendJson(res, 200, {
+              ok: true,
+              embed: updatedRecord,
+              deletedOld: Boolean(directResult.deletedOld),
+              embeds: this.listEmbeds(),
+            });
+            return;
+          }
+
           const botResult = await this.dispatchEmbedActionToBot({
             action: 'publish',
             embed: savedDraft,
@@ -2159,13 +2483,17 @@ class BotConfigService {
 
           const existing = this.embedsMap.get(embedId);
           let deletedDiscordMessage = false;
-          if (deleteDiscordMessage && existing?.lastDelivery?.messageId && this.botSseClients.size > 0) {
-            const botResult = await this.dispatchEmbedActionToBot({
-              action: 'delete',
-              embedId,
-              deleteDiscordMessage: true,
-            });
-            deletedDiscordMessage = Boolean(botResult?.deletedDiscordMessage);
+          if (deleteDiscordMessage && existing?.lastDelivery?.messageId) {
+            if (this.botSseClients.size > 0) {
+              const botResult = await this.dispatchEmbedActionToBot({
+                action: 'delete',
+                embedId,
+                deleteDiscordMessage: true,
+              });
+              deletedDiscordMessage = Boolean(botResult?.deletedDiscordMessage);
+            } else if (existing.lastDelivery.webhookUrlUsed && existing.webhookUrl) {
+              deletedDiscordMessage = await deleteMessageViaDirectWebhook(existing);
+            }
           }
 
           this.deleteEmbedLocally(embedId);
@@ -2209,6 +2537,30 @@ class BotConfigService {
           sendJson(res, err?.statusCode || 400, {
             ok: false,
             error: err?.message || 'Erro ao salvar webhook.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/webhooks/batch' && req.method === 'POST') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      readJsonBody(req)
+        .then((body) => {
+          const items = Array.isArray(body?.webhooks) ? body.webhooks : body;
+          const savedWebhooks = this.upsertWebhooksBatchFromAdmin(items, session.email);
+          sendJson(res, 200, {
+            ok: true,
+            savedCount: savedWebhooks.length,
+            savedWebhooks,
+            webhooks: this.listWebhooks(),
+          });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao salvar webhooks em lote.',
           });
         });
       return true;

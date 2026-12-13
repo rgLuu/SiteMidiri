@@ -183,6 +183,7 @@ export default function AdminPanel({
   const [fields, setFields] = useState({});
   const [botStatus, setBotStatus] = useState(null);
   const [channels, setChannels] = useState([]);
+  const [threads, setThreads] = useState([]);
   const [categories, setCategories] = useState([]);
   const [roles, setRoles] = useState([]);
   const [embeds, setEmbeds] = useState([]);
@@ -255,6 +256,7 @@ export default function AdminPanel({
             setFields(nextFields);
             setBotStatus(cfgData.botStatus || null);
             setChannels(Array.isArray(cfgData.channels) ? cfgData.channels : []);
+            setThreads(Array.isArray(cfgData.threads) ? cfgData.threads : []);
             setCategories(Array.isArray(cfgData.categories) ? cfgData.categories : []);
             setRoles(Array.isArray(cfgData.roles) ? cfgData.roles : []);
             if (Array.isArray(cfgData.embeds)) {
@@ -304,6 +306,9 @@ export default function AdminPanel({
           }
           if (Array.isArray(payload.channels)) {
             setChannels(payload.channels);
+          }
+          if (Array.isArray(payload.threads)) {
+            setThreads(payload.threads);
           }
           if (Array.isArray(payload.categories)) {
             setCategories(payload.categories);
@@ -1073,6 +1078,7 @@ export default function AdminPanel({
         embeds={embeds}
         webhooks={webhooks}
         channels={channels}
+        threads={threads}
         botConnected={Boolean(statusBotAtual?.sseConnected)}
         onEmbedsChange={setEmbeds}
         onWebhooksChange={setWebhooks}

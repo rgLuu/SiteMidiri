@@ -2,6 +2,12 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.13.7] - 2026-12-13 - Aba de Embeds e Webhooks
+- **Modo foco ao editar embed salvo:** oculta os outros embeds e controles da listagem, exibe botão **Voltar** no topo e permite criar e salvar um novo webhook diretamente pela página de edição do embed.
+- **Botões e ação fixa:** mantidos **Salvar rascunho**, **Salvar** e **Substituir no Discord** fixo no canto inferior direito da viewport (`position: fixed`), com confirmação antes de sobrescrever a mensagem publicada.
+- **Cadastro de vários webhooks em lote:** suporte a adicionar várias linhas sequenciais ou colar uma lista rápida para salvar múltiplos webhooks de uma só vez.
+- **Suporte a tópicos (threads e fóruns):** campo opcional de `thread_id` e seletor de tópicos ativos no site, enviando `?thread_id=ID_DO_TOPICO` e `wait=true` na API do Discord, além de suporte completo a threads no **MidiriBOT**.
+
 ## [v0.13.6] - 2026-12-13 - Sistema de Tickets
 - Confirmação inline sem emojis ao fechar tickets abertos ou excluir tickets fechados (apenas uma confirmação aberta por vez, cancelando automaticamente ao trocar de aba).
 - Configuração de cargos com acesso movida para dentro de cada opção/categoria de ticket, exibida em lista de 1 coluna com campo de busca por nome.
