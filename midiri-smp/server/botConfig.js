@@ -1404,6 +1404,100 @@ function sanitizeBotTextsState(raw, existingOverrides = {}) {
   };
 }
 
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function formatHoursPlayedJs(totalSeconds) {
+  const secs = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  const totalMinutes = Math.floor(secs / 60);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return `${hours}h ${String(minutes).padStart(2, '0')}m`;
+}
+
+export function sanitizePlaytimePayroll(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const entries = [];
+  if (Array.isArray(src.entries)) {
+    for (const item of src.entries.slice(0, 600)) {
+      if (!item || typeof item !== 'object') continue;
+      const minecraftUuid = cleanText(item.minecraftUuid, 64);
+      const realNick = cleanText(item.realNick, 80) || minecraftUuid.slice(0, 8) || 'Jogador';
+      const characterName = cleanText(item.characterName, 120) || 'Sem ficha';
+      const topProfessions = Array.isArray(item.topProfessions)
+        ? item.topProfessions.map((p) => cleanText(p, 80)).filter(Boolean).slice(0, 5)
+        : [];
+      const highestLevel = Math.max(0, Math.floor(Number(item.highestLevel) || 0));
+      const weeklySeconds = Math.max(0, Math.floor(Number(item.weeklySeconds) || 0));
+      const formattedHours =
+        cleanText(item.formattedHours, 32) || formatHoursPlayedJs(weeklySeconds);
+      entries.push({
+        minecraftUuid,
+        realNick,
+        characterName,
+        topProfessions,
+        highestLevel,
+        weeklySeconds,
+        formattedHours,
+      });
+    }
+  }
+
+  const weeks = [];
+  if (Array.isArray(src.weeks)) {
+    for (const w of src.weeks.slice(0, 30)) {
+      if (!w || typeof w !== 'object') continue;
+      const ws = cleanText(w.weekStart, 16);
+      const we = cleanText(w.weekEnd, 16);
+      if (!ISO_DATE_RE.test(ws) || !ISO_DATE_RE.test(we)) continue;
+      weeks.push({
+        weekStart: ws,
+        weekEnd: we,
+        label: cleanText(w.label, 100) || `${ws} até ${we}`,
+        activePlayers: Math.max(0, Math.floor(Number(w.activePlayers) || 0)),
+        totalSeconds: Math.max(0, Math.floor(Number(w.totalSeconds) || 0)),
+        isCurrentWeek: Boolean(w.isCurrentWeek),
+      });
+    }
+  }
+
+  const professionsSet = new Set();
+  if (Array.isArray(src.professions)) {
+    for (const p of src.professions.slice(0, 100)) {
+      const clean = cleanText(p, 80);
+      if (clean) professionsSet.add(clean);
+    }
+  }
+  if (professionsSet.size === 0) {
+    for (const e of entries) {
+      for (const p of e.topProfessions) professionsSet.add(p);
+    }
+  }
+  const professions = Array.from(professionsSet).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+  const weekStart = cleanText(src.weekStart, 16);
+  const weekEnd = cleanText(src.weekEnd, 16);
+  const currentWeekStart = cleanText(src.currentWeekStart, 16);
+
+  return {
+    updatedAt:
+      typeof src.updatedAt === 'string' && parseTimestampMs(src.updatedAt) !== null
+        ? src.updatedAt
+        : null,
+    weekStart: ISO_DATE_RE.test(weekStart) ? weekStart : null,
+    weekEnd: ISO_DATE_RE.test(weekEnd) ? weekEnd : null,
+    weekLabel: cleanText(src.weekLabel, 120) || null,
+    isCurrentWeek: src.isCurrentWeek !== false,
+    currentWeekStart: ISO_DATE_RE.test(currentWeekStart) ? currentWeekStart : null,
+    ignoredProfessions: Array.isArray(src.ignoredProfessions)
+      ? src.ignoredProfessions.map((p) => cleanText(p, 64)).filter(Boolean).slice(0, 20)
+      : ['combatente', 'magicista'],
+    professions,
+    weeks,
+    entries,
+    syncWarning: cleanText(src.syncWarning, 240) || null,
+  };
+}
+
 class BotConfigService {
   constructor() {
     this.fields = this.createDefaultFields();
@@ -1425,6 +1519,7 @@ class BotConfigService {
     this.quizQuestions = [];
     this.tickets = sanitizeTicketsSnapshot(null);
     this.botTexts = sanitizeBotTextsState(null);
+    this.playtimePayroll = sanitizePlaytimePayroll(null);
     this.pendingEmbedJobs = new Map();
     this.lastSeenAt = null;
     this.botSseClients = new Set();
@@ -1502,6 +1597,9 @@ class BotConfigService {
       if (raw?.botTexts && typeof raw.botTexts === 'object') {
         this.botTexts = sanitizeBotTextsState(raw.botTexts, this.botTexts?.overrides);
       }
+      if (raw?.playtimePayroll && typeof raw.playtimePayroll === 'object') {
+        this.playtimePayroll = sanitizePlaytimePayroll(raw.playtimePayroll);
+      }
       if (typeof raw?.lastSeenAt === 'string' && parseTimestampMs(raw.lastSeenAt) !== null) {
         this.lastSeenAt = raw.lastSeenAt;
       }
@@ -1527,6 +1625,7 @@ class BotConfigService {
           quizQuestions: this.quizQuestions,
           tickets: this.tickets,
           botTexts: this.botTexts,
+          playtimePayroll: this.playtimePayroll,
           lastSeenAt: this.lastSeenAt,
         }),
         'utf-8'
@@ -1870,7 +1969,7 @@ class BotConfigService {
     });
   }
 
-  dispatchBotJob(eventType, actionPayload) {
+  dispatchBotJob(eventType, actionPayload, timeoutMs = EMBED_JOB_TIMEOUT_MS) {
     if (this.botSseClients.size === 0) {
       return Promise.reject(
         Object.assign(
@@ -1882,6 +1981,10 @@ class BotConfigService {
       );
     }
 
+    const effectiveTimeout = Number.isFinite(Number(timeoutMs)) && Number(timeoutMs) > 0
+      ? Number(timeoutMs)
+      : EMBED_JOB_TIMEOUT_MS;
+
     const jobId = `job_${crypto.randomBytes(8).toString('hex')}`;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -1892,7 +1995,7 @@ class BotConfigService {
             { statusCode: 504 }
           )
         );
-      }, EMBED_JOB_TIMEOUT_MS);
+      }, effectiveTimeout);
 
       if (typeof timer.unref === 'function') {
         timer.unref();
@@ -1927,6 +2030,7 @@ class BotConfigService {
       quizQuestions: this.quizQuestions,
       tickets: this.tickets,
       botTexts: this.botTexts,
+      playtimePayroll: this.playtimePayroll,
       serverTime: new Date().toISOString(),
     };
   }
@@ -2163,6 +2267,10 @@ class BotConfigService {
             this.botTexts = sanitizeBotTextsState(body.botTexts, this.botTexts?.overrides);
           }
 
+          if (body?.playtimePayroll && typeof body.playtimePayroll === 'object') {
+            this.playtimePayroll = sanitizePlaytimePayroll(body.playtimePayroll);
+          }
+
           const { changedFromBot, changedFromServer } = this.mergeIncomingBotFields(body?.fields);
           this.saveToTempCache();
 
@@ -2181,6 +2289,7 @@ class BotConfigService {
             quizQuestions: this.quizQuestions,
             tickets: this.tickets,
             botTexts: this.botTexts,
+            playtimePayroll: this.playtimePayroll,
             serverTime: nowIso,
           });
 
@@ -2241,20 +2350,31 @@ class BotConfigService {
           if (body?.botTexts && typeof body.botTexts === 'object') {
             this.botTexts = sanitizeBotTextsState(body.botTexts, this.botTexts?.overrides);
           }
+          let broadcastPlaytimeCurrent = false;
+          if (body?.playtimePayroll && typeof body.playtimePayroll === 'object') {
+            const snap = sanitizePlaytimePayroll(body.playtimePayroll);
+            if (snap.isCurrentWeek || !this.playtimePayroll?.weekStart) {
+              this.playtimePayroll = snap;
+              broadcastPlaytimeCurrent = true;
+            }
+          }
           this.saveToTempCache();
 
           this.broadcastToAdminSse({
-            type: body?.botTexts
-              ? 'bot_texts_update'
-              : body?.tickets
-                ? 'tickets_update'
-                : Array.isArray(body?.quizQuestions)
-                  ? 'quiz_update'
-                  : 'embeds_update',
+            type: broadcastPlaytimeCurrent
+              ? 'playtime_update'
+              : body?.botTexts
+                ? 'bot_texts_update'
+                : body?.tickets
+                  ? 'tickets_update'
+                  : Array.isArray(body?.quizQuestions)
+                    ? 'quiz_update'
+                    : 'embeds_update',
             embeds: this.listEmbeds(),
             quizQuestions: this.quizQuestions,
             tickets: this.tickets,
             botTexts: this.botTexts,
+            ...(broadcastPlaytimeCurrent ? { playtimePayroll: this.playtimePayroll } : {}),
             botStatus: this.getBotStatus(),
             serverTime: nowIso,
           });
@@ -3172,6 +3292,123 @@ class BotConfigService {
           sendJson(res, err?.statusCode || 400, {
             ok: false,
             error: err?.message || 'Erro ao restaurar texto do bot.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/playtime/professions' && req.method === 'GET') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      const rawWs = (url.searchParams.get('weekStart') || '').trim();
+      if (rawWs && !ISO_DATE_RE.test(rawWs)) {
+        sendJson(res, 400, { ok: false, error: 'Parâmetro weekStart inválido (use AAAA-MM-DD).' });
+        return true;
+      }
+      const weekStart = rawWs || null;
+      const forceRefresh = url.searchParams.get('refresh') === '1';
+
+      if (
+        !forceRefresh &&
+        (!weekStart || weekStart === this.playtimePayroll?.weekStart) &&
+        ((this.playtimePayroll?.entries?.length || 0) > 0 || this.botSseClients.size === 0)
+      ) {
+        sendJson(res, 200, {
+          ok: true,
+          playtimePayroll: this.playtimePayroll,
+          fromCache: true,
+        });
+        return true;
+      }
+
+      this.dispatchBotJob(
+        'playtime_action',
+        {
+          action: 'refresh_professions_payroll',
+          weekStart,
+          forceSync: forceRefresh,
+        },
+        45000
+      )
+        .then((botResult) => {
+          if (!botResult?.ok || !botResult.playtimePayroll) {
+            sendJson(res, 400, {
+              ok: false,
+              error:
+                botResult?.error ||
+                'O MidiriBOT não conseguiu carregar o ranking de horas por profissão.',
+            });
+            return;
+          }
+          const snap = sanitizePlaytimePayroll(botResult.playtimePayroll);
+          if (snap.isCurrentWeek || !this.playtimePayroll?.weekStart) {
+            this.playtimePayroll = snap;
+            this.saveToTempCache();
+          }
+          sendJson(res, 200, {
+            ok: true,
+            playtimePayroll: snap,
+            fromCache: false,
+          });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao consultar top horas por profissão.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/playtime/professions/refresh' && req.method === 'POST') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      readJsonBody(req)
+        .catch((err) => {
+          if (err?.message === 'Corpo JSON vazio.') return {};
+          throw err;
+        })
+        .then(async (body) => {
+          const rawWs = typeof body?.weekStart === 'string' ? body.weekStart.trim() : '';
+          if (rawWs && !ISO_DATE_RE.test(rawWs)) {
+            throw Object.assign(new Error('Parâmetro weekStart inválido (use AAAA-MM-DD).'), {
+              statusCode: 400,
+            });
+          }
+          const botResult = await this.dispatchBotJob(
+            'playtime_action',
+            {
+              action: 'refresh_professions_payroll',
+              weekStart: rawWs || null,
+              forceSync: body?.forceSync !== false,
+            },
+            45000
+          );
+          if (!botResult?.ok || !botResult.playtimePayroll) {
+            sendJson(res, 400, {
+              ok: false,
+              error:
+                botResult?.error ||
+                'O MidiriBOT não conseguiu atualizar as horas jogadas pelo SFTP.',
+            });
+            return;
+          }
+          const snap = sanitizePlaytimePayroll(botResult.playtimePayroll);
+          if (snap.isCurrentWeek || !this.playtimePayroll?.weekStart) {
+            this.playtimePayroll = snap;
+            this.saveToTempCache();
+          }
+          sendJson(res, 200, {
+            ok: true,
+            playtimePayroll: snap,
+          });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao atualizar top horas por profissão.',
           });
         });
       return true;

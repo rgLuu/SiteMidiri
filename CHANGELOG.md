@@ -2,6 +2,11 @@
 
 Todas as mudanças notáveis do site do Midiri SMP serão registradas neste arquivo.
 
+## [v0.13.8] - 2026-12-13 - top horas
+- Nova aba **Top Horas** no painel administrativo exibindo o ranking semanal de horas jogadas por profissão reutilizando exatamente os mesmos cálculos e base de dados do comando `/profhorasjog` do **MidiriBOT**.
+- Endpoints protegidos por autenticação de administrador (`GET /api/admin/bot/playtime/professions` e `POST /api/admin/bot/playtime/professions/refresh`) com sincronização automática e atualização sob demanda.
+- Filtro por profissão (select + atalhos rápidos), alternador entre **Ranking (Tabela)** e **Agrupado por profissão**, busca por nick/personagem, seletor de semanas (BRT) e botão **Atualizar dados**.
+
 ## [v0.13.7] - 2026-12-13 - Aba de Embeds e Webhooks
 - **Modo foco ao editar embed salvo:** oculta os outros embeds e controles da listagem, exibe botão **Voltar** no topo e permite criar e salvar um novo webhook diretamente pela página de edição do embed.
 - **Botões e ação fixa:** mantidos **Salvar rascunho**, **Salvar** e **Substituir no Discord** fixo no canto inferior direito da viewport (`position: fixed`), com confirmação antes de sobrescrever a mensagem publicada.

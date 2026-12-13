@@ -3,6 +3,7 @@ import BotTextsManager from './BotTextsManager.jsx';
 import ChannelSearchSelect from './ChannelSearchSelect.jsx';
 import DiscordFormattingHints, { renderDiscordPreviewText } from './DiscordFormattingHints.jsx';
 import EmbedBuilder from './EmbedBuilder.jsx';
+import PlaytimePayrollPanel from './PlaytimePayrollPanel.jsx';
 import QuizManager from './QuizManager.jsx';
 import TicketsManager from './TicketsManager.jsx';
 
@@ -201,6 +202,7 @@ export default function AdminPanel({
     items: [],
     overrides: {},
   });
+  const [playtimePayroll, setPlaytimePayroll] = useState(null);
   const [abaAdminAtiva, setAbaAdminAtiva] = useState('modulos'); // 'modulos' | 'parametros' | 'embeds' | 'quiz' | 'tickets' | 'textos' | 'punicoes'
   const [enviandoTesteBoasVindas, setEnviandoTesteBoasVindas] = useState(false);
   const [punishments, setPunishments] = useState({
@@ -274,6 +276,9 @@ export default function AdminPanel({
             if (cfgData.botTexts && typeof cfgData.botTexts === 'object') {
               setBotTexts(cfgData.botTexts);
             }
+            if (cfgData.playtimePayroll && typeof cfgData.playtimePayroll === 'object') {
+              setPlaytimePayroll(cfgData.playtimePayroll);
+            }
             if (cfgData.punishments && typeof cfgData.punishments === 'object') {
               setPunishments(cfgData.punishments);
             }
@@ -330,6 +335,9 @@ export default function AdminPanel({
           }
           if (payload.botTexts && typeof payload.botTexts === 'object') {
             setBotTexts(payload.botTexts);
+          }
+          if (payload.playtimePayroll && typeof payload.playtimePayroll === 'object') {
+            setPlaytimePayroll(payload.playtimePayroll);
           }
           if (payload.punishments && typeof payload.punishments === 'object') {
             setPunishments(payload.punishments);
@@ -758,6 +766,15 @@ export default function AdminPanel({
             badge: String(Array.isArray(botTexts?.items) ? botTexts.items.length : 0),
           },
           {
+            id: 'tophoras',
+            label: 'Top Horas',
+            badge: String(
+              Array.isArray(playtimePayroll?.entries)
+                ? playtimePayroll.entries.filter((e) => Number(e.weeklySeconds) > 0).length
+                : 0
+            ),
+          },
+          {
             id: 'punicoes',
             label: 'Jogadores Punidos',
             badge: String(punicoesAtivas.length),
@@ -1112,6 +1129,15 @@ export default function AdminPanel({
         botTexts={botTexts}
         botConnected={Boolean(statusBotAtual?.sseConnected)}
         onBotTextsChange={setBotTexts}
+      />
+      )}
+
+      {/* Seção 7: Top Horas por Profissão (/profhorasjog) */}
+      {abaAdminAtiva === 'tophoras' && (
+      <PlaytimePayrollPanel
+        playtimePayroll={playtimePayroll}
+        botConnected={Boolean(statusBotAtual?.sseConnected)}
+        onPlaytimeChange={setPlaytimePayroll}
       />
       )}
 
