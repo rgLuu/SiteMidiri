@@ -19,6 +19,9 @@ const OAUTH_STATE_TTL_SECONDS = 60 * 10; // 10 minutos
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const GOOGLE_USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo';
+const GOOGLE_FETCH_TIMEOUT_MS = 10_000;
+const STRICT_HOST_RE = /^[a-zA-Z0-9.-]+(?::\d{1,5})?$/;
+const MUTATING_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
 
 const EPHEMERAL_FALLBACK_KEY = crypto.randomBytes(32);
 
@@ -141,17 +144,35 @@ function clearCookie(name, secure) {
   return serializeCookie(name, '', { maxAge: 0, secure, httpOnly: true, sameSite: 'Lax', path: '/' });
 }
 
-function resolveRequestOrigin(req) {
-  const forwardedProto = String(req.headers?.['x-forwarded-proto'] || '')
-    .split(',')[0]
-    .trim()
-    .toLowerCase();
-  const proto = forwardedProto || (req.socket?.encrypted ? 'https' : 'http');
-  const forwardedHost = String(req.headers?.['x-forwarded-host'] || '')
-    .split(',')[0]
-    .trim();
-  const host = forwardedHost || String(req.headers?.host || 'localhost:3000').trim();
-  return `${proto}://${host}`;
+function parseOriginSafe(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return null;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+function getSafeRequestHost(req) {
+  const host = String(req.headers?.host || '').trim();
+  if (host && STRICT_HOST_RE.test(host)) {
+    return host;
+  }
+  const fallbackPort = Number(process.env.PORT) || 3000;
+  return `localhost:${fallbackPort}`;
+}
+
+function resolveRequestOrigin(req, config = loadEnvConfig()) {
+  const redirectOrigin = parseOriginSafe(config?.GOOGLE_REDIRECT_URI);
+  if (redirectOrigin) return redirectOrigin;
+
+  const keepAliveOrigin = parseOriginSafe(config?.KEEP_ALIVE_URL);
+  if (keepAliveOrigin) return keepAliveOrigin;
+
+  const proto = isSecureRequest(req) ? 'https' : 'http';
+  return `${proto}://${getSafeRequestHost(req)}`;
 }
 
 function resolveRedirectUri(req, config) {
@@ -159,7 +180,61 @@ function resolveRedirectUri(req, config) {
   if (configured && /^https?:\/\//i.test(configured)) {
     return configured;
   }
-  return `${resolveRequestOrigin(req)}/api/auth/google/callback`;
+  return `${resolveRequestOrigin(req, config)}/api/auth/google/callback`;
+}
+
+function buildAllowedOrigins(req, config = loadEnvConfig()) {
+  const allowed = new Set();
+  const redirectOrigin = parseOriginSafe(config?.GOOGLE_REDIRECT_URI);
+  if (redirectOrigin) allowed.add(redirectOrigin);
+
+  const keepAliveOrigin = parseOriginSafe(config?.KEEP_ALIVE_URL);
+  if (keepAliveOrigin) allowed.add(keepAliveOrigin);
+
+  const reqHost = String(req.headers?.host || '').trim();
+  if (reqHost && STRICT_HOST_RE.test(reqHost)) {
+    allowed.add(`http://${reqHost}`);
+    allowed.add(`https://${reqHost}`);
+  }
+  return allowed;
+}
+
+function decodeAndValidateGoogleIdToken(idToken, { expectedClientId, expectedNonce }) {
+  if (typeof idToken !== 'string' || !expectedClientId || !expectedNonce) return null;
+  const parts = idToken.split('.');
+  if (parts.length !== 3 || !parts[1]) return null;
+
+  let claims;
+  try {
+    claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf-8'));
+  } catch {
+    return null;
+  }
+  if (!claims || typeof claims !== 'object') return null;
+
+  const iss = String(claims.iss || '');
+  if (iss !== 'https://accounts.google.com' && iss !== 'accounts.google.com') {
+    return null;
+  }
+
+  const audValid = Array.isArray(claims.aud)
+    ? claims.aud.includes(expectedClientId) && claims.azp === expectedClientId
+    : safeStringEquals(String(claims.aud || ''), expectedClientId);
+  if (!audValid) return null;
+
+  if (typeof claims.exp !== 'number' || claims.exp * 1000 <= Date.now() - 30_000) {
+    return null;
+  }
+
+  if (typeof claims.nonce !== 'string' || !safeStringEquals(claims.nonce, expectedNonce)) {
+    return null;
+  }
+
+  if (claims.email_verified !== true || !normalizeEmail(claims.email)) {
+    return null;
+  }
+
+  return claims;
 }
 
 function createPkcePair() {
@@ -203,6 +278,58 @@ class AdminAuthService {
   constructor() {
     this.serverStatusProvider = null;
     this.botStatusProvider = null;
+    this.revokedTokens = new Map();
+  }
+
+  pruneRevokedTokens(now = Date.now()) {
+    for (const [tokenId, expMs] of this.revokedTokens.entries()) {
+      if (typeof expMs !== 'number' || expMs <= now) {
+        this.revokedTokens.delete(tokenId);
+      }
+    }
+  }
+
+  isTokenRevoked(tokenId) {
+    if (!tokenId) return false;
+    this.pruneRevokedTokens();
+    const expMs = this.revokedTokens.get(tokenId);
+    return typeof expMs === 'number' && expMs > Date.now();
+  }
+
+  revokeSessionToken(req) {
+    const config = loadEnvConfig();
+    const cookies = parseCookies(req);
+    const rawToken = cookies[SESSION_COOKIE_NAME];
+    if (!rawToken) return;
+
+    const payload = verifyToken(rawToken, getSigningKey(config));
+    const tokenId =
+      payload && typeof payload.jti === 'string' && payload.jti
+        ? payload.jti
+        : crypto.createHash('sha256').update(rawToken).digest('hex');
+    const expMs =
+      payload && typeof payload.exp === 'number'
+        ? payload.exp
+        : Date.now() + SESSION_TTL_SECONDS * 1000;
+
+    this.pruneRevokedTokens();
+    this.revokedTokens.set(tokenId, expMs);
+  }
+
+  validateCsrfOrigin(req, res, config = loadEnvConfig()) {
+    const allowed = buildAllowedOrigins(req, config);
+    const rawOrigin = String(req.headers?.origin || '').trim();
+    const rawReferer = String(req.headers?.referer || '').trim();
+    const requestOrigin = parseOriginSafe(rawOrigin) || parseOriginSafe(rawReferer);
+
+    if (!requestOrigin || !allowed.has(requestOrigin)) {
+      sendJson(res, 403, {
+        ok: false,
+        error: 'Origem da requisição não autorizada (proteção CSRF).',
+      });
+      return false;
+    }
+    return true;
   }
 
   setServerStatusProvider(fn) {
@@ -225,6 +352,12 @@ class AdminAuthService {
 
     const payload = verifyToken(rawToken, getSigningKey(config));
     if (!payload) return null;
+
+    const tokenId =
+      typeof payload.jti === 'string' && payload.jti
+        ? payload.jti
+        : crypto.createHash('sha256').update(rawToken).digest('hex');
+    if (this.isTokenRevoked(tokenId)) return null;
 
     if (payload.role !== 'admin') return null;
     const normalizedEmail = normalizeEmail(payload.email);
@@ -262,6 +395,11 @@ class AdminAuthService {
       });
       return null;
     }
+
+    const method = String(req.method || 'GET').toUpperCase();
+    if (MUTATING_METHODS.has(method) && !this.validateCsrfOrigin(req, res, config)) {
+      return null;
+    }
     return session;
   }
 
@@ -275,12 +413,14 @@ class AdminAuthService {
     }
 
     const state = crypto.randomBytes(24).toString('base64url');
+    const nonce = crypto.randomBytes(24).toString('base64url');
     const { codeVerifier, codeChallenge } = createPkcePair();
     const redirectUri = resolveRedirectUri(req, config);
 
     const stateToken = signToken(
       {
         state,
+        nonce,
         codeVerifier,
         redirectUri,
         exp: Date.now() + OAUTH_STATE_TTL_SECONDS * 1000,
@@ -294,6 +434,7 @@ class AdminAuthService {
     authUrl.searchParams.set('response_type', 'code');
     authUrl.searchParams.set('scope', 'openid email profile');
     authUrl.searchParams.set('state', state);
+    authUrl.searchParams.set('nonce', nonce);
     authUrl.searchParams.set('code_challenge', codeChallenge);
     authUrl.searchParams.set('code_challenge_method', 'S256');
     authUrl.searchParams.set('prompt', 'select_account');
@@ -339,6 +480,7 @@ class AdminAuthService {
       !returnedState ||
       !storedState ||
       typeof storedState.state !== 'string' ||
+      typeof storedState.nonce !== 'string' ||
       typeof storedState.codeVerifier !== 'string' ||
       !safeStringEquals(returnedState, storedState.state)
     ) {
@@ -368,6 +510,7 @@ class AdminAuthService {
           Accept: 'application/json',
         },
         body: tokenBody.toString(),
+        signal: AbortSignal.timeout(GOOGLE_FETCH_TIMEOUT_MS),
       });
 
       if (!tokenRes.ok) {
@@ -377,7 +520,12 @@ class AdminAuthService {
 
       const tokenJson = await tokenRes.json();
       const accessToken = typeof tokenJson?.access_token === 'string' ? tokenJson.access_token : '';
-      if (!accessToken) {
+      const idToken = typeof tokenJson?.id_token === 'string' ? tokenJson.id_token : '';
+      const idClaims = decodeAndValidateGoogleIdToken(idToken, {
+        expectedClientId: config.GOOGLE_CLIENT_ID.trim(),
+        expectedNonce: storedState.nonce,
+      });
+      if (!accessToken || !idClaims) {
         sendRedirect(res, '/admin?error=oauth_failed', [clearedStateCookie, clearedSessionCookie]);
         return;
       }
@@ -387,6 +535,7 @@ class AdminAuthService {
           Authorization: `Bearer ${accessToken}`,
           Accept: 'application/json',
         },
+        signal: AbortSignal.timeout(GOOGLE_FETCH_TIMEOUT_MS),
       });
 
       if (!userinfoRes.ok) {
@@ -396,16 +545,26 @@ class AdminAuthService {
 
       const profile = await userinfoRes.json();
       const email = normalizeEmail(profile?.email);
-      const emailVerified = profile?.email_verified === true;
+      const emailVerified = profile?.email_verified === true && idClaims.email_verified === true;
+      const idEmail = normalizeEmail(idClaims.email);
+      const subMatches =
+        typeof idClaims.sub !== 'string' ||
+        typeof profile?.sub !== 'string' ||
+        safeStringEquals(idClaims.sub, profile.sub);
 
       // Bloqueio estrito: somente e-mails verificados presentes em ADMIN_ALLOWED_EMAILS podem entrar
-      if (!isAuthorizedAdminIdentity(email, emailVerified, config)) {
+      if (
+        !safeStringEquals(email, idEmail) ||
+        !subMatches ||
+        !isAuthorizedAdminIdentity(email, emailVerified, config)
+      ) {
         sendRedirect(res, '/admin?error=unauthorized', [clearedStateCookie, clearedSessionCookie]);
         return;
       }
 
       const now = Date.now();
       const sessionPayload = {
+        jti: crypto.randomUUID(),
         sub: typeof profile?.sub === 'string' ? profile.sub : '',
         email,
         emailVerified: true,
@@ -479,6 +638,10 @@ class AdminAuthService {
     }
 
     if (url.pathname === '/api/auth/logout' && req.method === 'POST') {
+      if (!this.validateCsrfOrigin(req, res)) {
+        return true;
+      }
+      this.revokeSessionToken(req);
       const secure = isSecureRequest(req);
       sendJson(
         res,

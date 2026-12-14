@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import ChannelSearchSelect from './ChannelSearchSelect.jsx';
 import DiscordFormattingHints from './DiscordFormattingHints.jsx';
 import DiscordMessagePreview from './DiscordMessagePreview.jsx';
+import { DISCORD_EMBED_MAX_TOTAL_CHARS, getEmbedTotalChars, sanitizeHttpUrl } from './discordEmbedUtils.js';
 
 const CORES_RAPIDAS = [
   '#9333ea',
@@ -674,6 +675,14 @@ export default function EmbedBuilder({
       });
       return false;
     }
+    const totalChars = getEmbedTotalChars(emb);
+    if (totalChars > DISCORD_EMBED_MAX_TOTAL_CHARS) {
+      setFeedback({
+        tipo: 'erro',
+        texto: `A soma dos textos do embed está em ${totalChars} caracteres (limite do Discord: ${DISCORD_EMBED_MAX_TOTAL_CHARS}).`,
+      });
+      return false;
+    }
     const tid = form.threadId.trim();
     if (tid && !SNOWFLAKE_RE.test(tid)) {
       setFeedback({
@@ -700,6 +709,14 @@ export default function EmbedBuilder({
   };
 
   const handleSalvarEmbed = async (origem = 'rascunho') => {
+    const totalChars = getEmbedTotalChars(form.embed);
+    if (totalChars > DISCORD_EMBED_MAX_TOTAL_CHARS) {
+      setFeedback({
+        tipo: 'erro',
+        texto: `A soma dos textos do embed está em ${totalChars} caracteres (limite do Discord: ${DISCORD_EMBED_MAX_TOTAL_CHARS}).`,
+      });
+      return;
+    }
     const tid = form.threadId.trim();
     if (tid && !SNOWFLAKE_RE.test(tid)) {
       setFeedback({
@@ -1050,13 +1067,16 @@ export default function EmbedBuilder({
                           }}
                         >
                           <div className="webhook-preset-info">
-                            {wh.avatarUrl ? (
-                              <img src={wh.avatarUrl} alt="" className="webhook-preset-avatar" />
-                            ) : (
-                              <div className="webhook-preset-avatar fallback" aria-hidden="true">
-                                {(wh.name || 'W')[0].toUpperCase()}
-                              </div>
-                            )}
+                            {(() => {
+                              const safeWhAvatar = sanitizeHttpUrl(wh.avatarUrl);
+                              return safeWhAvatar ? (
+                                <img src={safeWhAvatar} alt="" className="webhook-preset-avatar" />
+                              ) : (
+                                <div className="webhook-preset-avatar fallback" aria-hidden="true">
+                                  {(wh.name || 'W')[0].toUpperCase()}
+                                </div>
+                              );
+                            })()}
                             <div className="webhook-preset-texto">
                               <strong>{wh.name}</strong>
                               <span>
@@ -1125,21 +1145,23 @@ export default function EmbedBuilder({
 
                           <div className="discord-preview-canvas">
                             <div className="discord-preview-msg-topo">
-                              {webhookVisualizado.avatarUrl &&
-                              whAvatarErroUrl !== webhookVisualizado.avatarUrl ? (
-                                <img
-                                  src={webhookVisualizado.avatarUrl}
-                                  alt={webhookVisualizado.name}
-                                  className="discord-preview-avatar"
-                                  onError={() => setWhAvatarErroUrl(webhookVisualizado.avatarUrl)}
-                                />
-                              ) : (
-                                <img
-                                  src="/midiri-logo.png"
-                                  alt=""
-                                  className="discord-preview-avatar"
-                                />
-                              )}
+                              {(() => {
+                                const safeWhVisAvatar = sanitizeHttpUrl(webhookVisualizado.avatarUrl);
+                                return safeWhVisAvatar && whAvatarErroUrl !== safeWhVisAvatar ? (
+                                  <img
+                                    src={safeWhVisAvatar}
+                                    alt={webhookVisualizado.name}
+                                    className="discord-preview-avatar"
+                                    onError={() => setWhAvatarErroUrl(safeWhVisAvatar)}
+                                  />
+                                ) : (
+                                  <img
+                                    src="/midiri-logo.png"
+                                    alt=""
+                                    className="discord-preview-avatar"
+                                  />
+                                );
+                              })()}
                               <div className="discord-preview-autor-linha">
                                 <strong>{webhookVisualizado.name}</strong>
                                 <span className="discord-app-tag">APP</span>
@@ -1330,7 +1352,7 @@ export default function EmbedBuilder({
                   const canalPreviewWh = whForm.channelId
                     ? listaCanais.find((c) => c.id === whForm.channelId) || null
                     : null;
-                  const avatarUrlLimpa = whForm.avatarUrl.trim();
+                  const avatarUrlLimpa = sanitizeHttpUrl(whForm.avatarUrl);
                   const mostrarAvatarCustom =
                     Boolean(avatarUrlLimpa) && whAvatarErroUrl !== avatarUrlLimpa;
                   const nomePreview = whForm.name.trim() || 'Nome do Webhook';
@@ -1885,7 +1907,21 @@ export default function EmbedBuilder({
 
             {/* Bloco 2: Aparência, Autor, Título e Descrição */}
             <div className="embed-editor-grupo">
-              <h4>Conteúdo do Embed</h4>
+              <div className="embed-grupo-header">
+                <h4>Conteúdo do Embed</h4>
+                {(() => {
+                  const totalCharsEmbed = getEmbedTotalChars(emb);
+                  const excedeuLimite = totalCharsEmbed > DISCORD_EMBED_MAX_TOTAL_CHARS;
+                  return (
+                    <span
+                      className={`pill-meta${excedeuLimite ? ' pill-alerta-erro' : ''}`}
+                      style={excedeuLimite ? { color: '#fca5a5', borderColor: 'rgba(239,68,68,0.55)' } : undefined}
+                    >
+                      {totalCharsEmbed}/{DISCORD_EMBED_MAX_TOTAL_CHARS} caracteres
+                    </span>
+                  );
+                })()}
+              </div>
 
               <div className="embed-cor-linha">
                 <div className="admin-campo">
@@ -2180,7 +2216,7 @@ export default function EmbedBuilder({
               channels={listaCanais}
               timestampLabel="Hoje às agora"
               emptyHint="Preencha os campos ao lado para visualizar o embed em tempo real."
-              requireEmbedOrContent="embedOnly"
+              requireEmbedOrContent="either"
             />
           </aside>
         </div>

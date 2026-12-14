@@ -4,7 +4,10 @@ import {
   isKineticConfigured,
   loadEnvConfig,
 } from './envConfig.js';
+import { createSseLimiter } from './httpSecurity.js';
 import { stripFormatting } from './mcColors.js';
+
+const statusSseLimiter = createSseLimiter({ maxPerIp: 6, maxGlobal: 200 });
 
 // =========================================================
 // PROTOCOLO MINECRAFT SERVER LIST PING (SLP 1.7+ / 1.20.1)
@@ -685,6 +688,9 @@ class ServerStatusService {
     }
 
     if (url.pathname === '/api/server/status/stream' && req.method === 'GET') {
+      const releaseSse = statusSseLimiter.acquire(req, res);
+      if (!releaseSse) return true;
+
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-cache, no-transform',
@@ -696,19 +702,29 @@ class ServerStatusService {
       );
       this.clients.add(res);
 
+      let cleanedUp = false;
+      const cleanup = () => {
+        if (cleanedUp) return;
+        cleanedUp = true;
+        clearInterval(keepAlive);
+        this.clients.delete(res);
+        releaseSse();
+      };
+
       const keepAlive = setInterval(() => {
         try {
           res.write(': ping\n\n');
         } catch {
-          clearInterval(keepAlive);
-          this.clients.delete(res);
+          cleanup();
         }
       }, 25000);
 
-      req.on('close', () => {
-        clearInterval(keepAlive);
-        this.clients.delete(res);
-      });
+      if (typeof keepAlive.unref === 'function') {
+        keepAlive.unref();
+      }
+
+      req.on('close', cleanup);
+      res.on('close', cleanup);
       return true;
     }
 

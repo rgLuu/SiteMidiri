@@ -9,7 +9,14 @@ function midiriApiPlugin() {
       startBackendServices();
       server.middlewares.use((req, res, next) => {
         if (req.url?.startsWith('/api/')) {
-          handleApiRequest(req, res, next);
+          const handled = handleApiRequest(req, res);
+          if (!handled && !res.writableEnded) {
+            res.writeHead(404, {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'no-store',
+            });
+            res.end(JSON.stringify({ ok: false, error: 'Endpoint da API não encontrado.' }));
+          }
           return;
         }
         next();
@@ -19,7 +26,14 @@ function midiriApiPlugin() {
       startBackendServices();
       server.middlewares.use((req, res, next) => {
         if (req.url?.startsWith('/api/')) {
-          handleApiRequest(req, res, next);
+          const handled = handleApiRequest(req, res);
+          if (!handled && !res.writableEnded) {
+            res.writeHead(404, {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'no-store',
+            });
+            res.end(JSON.stringify({ ok: false, error: 'Endpoint da API não encontrado.' }));
+          }
           return;
         }
         next();

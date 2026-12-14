@@ -3,11 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleApiRequest, startBackendServices } from './server/apiRouter.js';
+import { applySecurityHeaders } from './server/httpSecurity.js';
 import { keepAliveService } from './server/keepAlive.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const DIST_DIR = path.join(__dirname, 'dist');
+const DIST_DIR = path.resolve(__dirname, 'dist');
+const DIST_PREFIX = DIST_DIR.endsWith(path.sep) ? DIST_DIR : `${DIST_DIR}${path.sep}`;
 const PORT = Number(process.env.PORT) || 3000;
 
 const MIME_TYPES = {
@@ -23,27 +25,66 @@ const MIME_TYPES = {
 };
 
 const server = http.createServer((req, res) => {
-  // 1. Rotas da API (/api/chat/* e /api/server/*)
-  if (req.url?.startsWith('/api/')) {
+  applySecurityHeaders(req, res);
+
+  // 1. Rotas da API (/api/*)
+  let rawPathname = '/';
+  try {
+    rawPathname = new URL(req.url || '/', 'http://localhost').pathname;
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ ok: false, error: 'URL inválida.' }));
+    return;
+  }
+
+  if (rawPathname === '/api' || rawPathname.startsWith('/api/')) {
     const handled = handleApiRequest(req, res);
-    if (handled) return;
+    if (!handled && !res.writableEnded) {
+      res.writeHead(404, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      res.end(JSON.stringify({ ok: false, error: 'Endpoint da API não encontrado.' }));
+    }
+    return;
   }
 
   // 2. Arquivos estáticos da pasta dist/ (após rodar npm run build)
-  const urlPath = new URL(req.url || '/', 'http://localhost').pathname;
-  let filePath = path.join(DIST_DIR, urlPath === '/' ? 'index.html' : urlPath);
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(rawPathname);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Requisição inválida.');
+    return;
+  }
 
-  if (!filePath.startsWith(DIST_DIR)) {
-    res.writeHead(403);
+  const relPath = decodedPath === '/' ? 'index.html' : decodedPath.replace(/^\/+/, '');
+  let filePath = path.resolve(DIST_DIR, relPath);
+
+  if (filePath !== DIST_DIR && !filePath.startsWith(DIST_PREFIX)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Acesso negado');
     return;
   }
 
-  if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-    filePath = path.join(DIST_DIR, 'index.html');
+  let stat = null;
+  try {
+    stat = fs.statSync(filePath);
+  } catch {
+    stat = null;
   }
 
-  if (fs.existsSync(filePath)) {
+  if (!stat || stat.isDirectory()) {
+    filePath = path.join(DIST_DIR, 'index.html');
+    try {
+      stat = fs.statSync(filePath);
+    } catch {
+      stat = null;
+    }
+  }
+
+  if (stat && stat.isFile()) {
     const ext = path.extname(filePath).toLowerCase();
     res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
     fs.createReadStream(filePath).pipe(res);

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 const ITENS_POR_PAGINA = 25;
 
@@ -645,39 +646,44 @@ export default function QuizManager({
       )}
 
       {/* Modal de confirmação de exclusão */}
-      {perguntaParaExcluir && (
-        <div
-          className="admin-modal-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modal-excluir-quiz-titulo"
-          onClick={() => setPerguntaParaExcluir(null)}
-        >
-          <div className="admin-modal-card" onClick={(e) => e.stopPropagation()}>
-            <span className="pill-punicao ban">Excluir pergunta do quiz</span>
-            <h3 id="modal-excluir-quiz-titulo">
-              Remover a pergunta {perguntaParaExcluir.id}?
-            </h3>
-            <p className="quiz-modal-preview">&ldquo;{perguntaParaExcluir.question}&rdquo;</p>
-            <p>
-              Esta ação remove a pergunta diretamente de <code>quiz_questions.json</code> no
-              MidiriBOT e não pode ser desfeita.
-            </p>
-            <div className="admin-modal-acoes">
-              <button
-                type="button"
-                className="btn-admin-secundario"
-                onClick={() => setPerguntaParaExcluir(null)}
-              >
-                Cancelar
-              </button>
-              <button type="button" className="btn-admin-sair" onClick={confirmarExclusao}>
-                Sim, excluir pergunta
-              </button>
+      {perguntaParaExcluir && (() => {
+        const modalExcluir = (
+          <div
+            className="admin-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modal-excluir-quiz-titulo"
+            onClick={() => setPerguntaParaExcluir(null)}
+          >
+            <div className="admin-modal-card" onClick={(e) => e.stopPropagation()}>
+              <span className="pill-punicao ban">Excluir pergunta do quiz</span>
+              <h3 id="modal-excluir-quiz-titulo">
+                Remover a pergunta {perguntaParaExcluir.id}?
+              </h3>
+              <p className="quiz-modal-preview">&ldquo;{perguntaParaExcluir.question}&rdquo;</p>
+              <p>
+                Esta ação remove a pergunta diretamente de <code>quiz_questions.json</code> no
+                MidiriBOT e não pode ser desfeita.
+              </p>
+              <div className="admin-modal-acoes">
+                <button
+                  type="button"
+                  className="btn-admin-secundario"
+                  onClick={() => setPerguntaParaExcluir(null)}
+                >
+                  Cancelar
+                </button>
+                <button type="button" className="btn-admin-sair" onClick={confirmarExclusao}>
+                  Sim, excluir pergunta
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+        const portalTarget =
+          typeof document !== 'undefined' ? document.getElementById('midiri-overlay-root') : null;
+        return portalTarget ? createPortal(modalExcluir, portalTarget) : modalExcluir;
+      })()}
     </section>
   );
 }

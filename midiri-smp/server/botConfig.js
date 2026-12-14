@@ -3,13 +3,26 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { adminAuthService } from './adminAuth.js';
-import { isBotSyncConfigured, loadEnvConfig } from './envConfig.js';
+import { ROOT_DIR, isBotSyncConfigured, loadEnvConfig } from './envConfig.js';
+import { createSseLimiter } from './httpSecurity.js';
 
-const CACHE_FILE = path.join(os.tmpdir(), 'midiri-smp-bot-config.json');
+function resolveCacheFilePath() {
+  const localDir = path.join(ROOT_DIR, '.cache');
+  try {
+    fs.mkdirSync(localDir, { recursive: true, mode: 0o700 });
+    return path.join(localDir, 'midiri-smp-bot-config.json');
+  } catch {
+    return path.join(os.tmpdir(), 'midiri-smp-bot-config.json');
+  }
+}
+
+const CACHE_FILE = resolveCacheFilePath();
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const BOT_ONLINE_WINDOW_MS = 180 * 1000; // 3 minutos sem heartbeat -> considera offline se sem SSE
 const SSE_HEARTBEAT_MS = 25 * 1000;
 const EMBED_JOB_TIMEOUT_MS = 20 * 1000;
+const botSseLimiter = createSseLimiter({ maxPerIp: 5, maxGlobal: 10 });
+const adminSseLimiter = createSseLimiter({ maxPerIp: 8, maxGlobal: 30 });
 const SNOWFLAKE_RE = /^\d{15,22}$/;
 const EMBED_ID_RE = /^[a-zA-Z0-9_-]{4,64}$/;
 const HEX_COLOR_RE = /^#?[0-9a-fA-F]{6}$/;
@@ -292,14 +305,28 @@ export function coerceSettingValue(key, rawValue) {
 }
 
 function readJsonBody(req) {
+  const contentType = String(req.headers?.['content-type'] || '').toLowerCase();
+  if (!contentType.includes('application/json')) {
+    return Promise.reject(
+      Object.assign(new Error('Content-Type inválido. Utilize application/json.'), {
+        statusCode: 415,
+      })
+    );
+  }
+
   return new Promise((resolve, reject) => {
     let totalBytes = 0;
     const chunks = [];
+    const maxMb = Math.round((MAX_BODY_BYTES / (1024 * 1024)) * 10) / 10;
 
     req.on('data', (chunk) => {
       totalBytes += chunk.length;
       if (totalBytes > MAX_BODY_BYTES) {
-        reject(Object.assign(new Error('Payload muito grande (máx 256 KB).'), { statusCode: 413 }));
+        reject(
+          Object.assign(new Error(`Payload muito grande (máx ${maxMb} MB).`), {
+            statusCode: 413,
+          })
+        );
         req.destroy();
         return;
       }
@@ -442,8 +469,49 @@ export function buildDiscordWebhookRequestUrl(
   return url.toString();
 }
 
+const DISCORD_EMBED_MAX_TOTAL_CHARS = 6000;
+const WEBHOOK_FETCH_TIMEOUT_MS = 15000;
+
+function calculateEmbedTotalChars(embedData) {
+  if (!embedData || typeof embedData !== 'object') return 0;
+  let total =
+    String(embedData.title || '').length +
+    String(embedData.description || '').length +
+    String(embedData.authorName || '').length +
+    String(embedData.footerText || '').length;
+  const fields = Array.isArray(embedData.fields) ? embedData.fields : [];
+  for (const field of fields.slice(0, 25)) {
+    if (!field || typeof field !== 'object') continue;
+    total += String(field.name || '').length + String(field.value || '').length;
+  }
+  return total;
+}
+
+function assertEmbedWithinDiscordLimit(embedData) {
+  const total = calculateEmbedTotalChars(embedData);
+  if (total > DISCORD_EMBED_MAX_TOTAL_CHARS) {
+    throw Object.assign(
+      new Error(
+        `A soma dos textos do embed (${total} caracteres) ultrapassa o limite de ${DISCORD_EMBED_MAX_TOTAL_CHARS} caracteres do Discord.`
+      ),
+      { statusCode: 400 }
+    );
+  }
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = WEBHOOK_FETCH_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function buildDiscordWebhookEmbedObject(embedData) {
   if (!embedData || typeof embedData !== 'object') return null;
+  assertEmbedWithinDiscordLimit(embedData);
   const out = {};
   if (embedData.title) out.title = embedData.title;
   if (embedData.url) out.url = embedData.url;
@@ -500,7 +568,7 @@ async function deleteMessageViaDirectWebhook(record) {
     threadId: prevThreadId,
   });
   try {
-    const resp = await fetch(url, { method: 'DELETE' });
+    const resp = await fetchWithTimeout(url, { method: 'DELETE' });
     return resp.ok;
   } catch {
     return false;
@@ -516,10 +584,6 @@ async function publishEmbedViaDirectWebhook(record, { replacePrevious = true } =
       { statusCode: 400 }
     );
   }
-  let deletedOld = false;
-  if (replacePrevious && record.lastDelivery?.messageId) {
-    deletedOld = await deleteMessageViaDirectWebhook(record);
-  }
   const url = buildDiscordWebhookRequestUrl(record.webhookUrl, {
     threadId: record.threadId || null,
     wait: true,
@@ -531,17 +595,34 @@ async function publishEmbedViaDirectWebhook(record, { replacePrevious = true } =
   if (contentText) payload.content = contentText;
   if (embedObj) payload.embeds = [embedObj];
 
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
+  let resp;
+  try {
+    resp = await fetchWithTimeout(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch (err) {
+    const isAbort = err?.name === 'AbortError';
+    throw Object.assign(
+      new Error(
+        isAbort
+          ? 'Tempo esgotado ao enviar a mensagem via webhook para o Discord.'
+          : err?.message || 'Erro de rede ao enviar a mensagem via webhook.'
+      ),
+      { statusCode: 504 }
+    );
+  }
   if (!resp.ok) {
     const errText = await resp.text().catch(() => '');
     throw Object.assign(
       new Error(`Discord recusou o envio do webhook (${resp.status})${errText ? `: ${errText.slice(0, 180)}` : '.'}`),
       { statusCode: 400 }
     );
+  }
+  let deletedOld = false;
+  if (replacePrevious && record.lastDelivery?.messageId) {
+    deletedOld = await deleteMessageViaDirectWebhook(record);
   }
   const msgData = await resp.json().catch(() => ({}));
   const sentMsgId = msgData?.id ? String(msgData.id) : null;
@@ -650,6 +731,7 @@ export function sanitizeEmbedRecord(raw, existingRecord = null) {
     timestamp: Boolean(rawEmbed.timestamp),
     fields,
   };
+  assertEmbedWithinDiscordLimit(embed);
 
   let lastDelivery = null;
   const srcDelivery =
@@ -884,6 +966,7 @@ export function sanitizeScheduledMessageRecord(raw, existingRecord = null, optio
     timestamp: Boolean(rawEmbed.timestamp),
     fields,
   };
+  assertEmbedWithinDiscordLimit(embed);
 
   if (!content && !hasEmbedContent(embed)) {
     throw Object.assign(
@@ -1947,9 +2030,11 @@ class BotConfigService {
   }
 
   saveToTempCache() {
+    const tmpFile = `${CACHE_FILE}.${process.pid}.${Date.now()}.tmp`;
     try {
+      fs.mkdirSync(path.dirname(CACHE_FILE), { recursive: true, mode: 0o700 });
       fs.writeFileSync(
-        CACHE_FILE,
+        tmpFile,
         JSON.stringify({
           fields: this.fields,
           botMeta: this.botMeta,
@@ -1967,10 +2052,17 @@ class BotConfigService {
           playtimePayroll: this.playtimePayroll,
           lastSeenAt: this.lastSeenAt,
         }),
-        'utf-8'
+        { encoding: 'utf-8', mode: 0o600 }
       );
+      fs.renameSync(tmpFile, CACHE_FILE);
     } catch {
-      // Ignora erro de escrita em disco temporário
+      try {
+        if (fs.existsSync(tmpFile)) {
+          fs.unlinkSync(tmpFile);
+        }
+      } catch {
+        // Ignora erro na limpeza do arquivo temporário
+      }
     }
   }
 
@@ -1991,7 +2083,7 @@ class BotConfigService {
     if (!isBotSyncConfigured(config)) {
       sendJson(res, 503, {
         ok: false,
-        error: 'BOT_SYNC_SECRET não configurado no servidor do site (.env ou Render).',
+        error: 'Sincronização com o bot indisponível no momento.',
       });
       return false;
     }
@@ -2652,12 +2744,22 @@ class BotConfigService {
     clientSet.add(res);
     res.write(`data: ${JSON.stringify(initialPayload)}\n\n`);
 
+    let cleanedUp = false;
+    const cleanup = () => {
+      if (cleanedUp) return;
+      cleanedUp = true;
+      clearInterval(heartbeat);
+      clientSet.delete(res);
+      if (typeof onDisconnect === 'function') {
+        onDisconnect();
+      }
+    };
+
     const heartbeat = setInterval(() => {
       try {
         res.write(`: ping ${Date.now()}\n\n`);
       } catch {
-        clearInterval(heartbeat);
-        clientSet.delete(res);
+        cleanup();
       }
     }, SSE_HEARTBEAT_MS);
 
@@ -2665,13 +2767,8 @@ class BotConfigService {
       heartbeat.unref();
     }
 
-    req.on('close', () => {
-      clearInterval(heartbeat);
-      clientSet.delete(res);
-      if (typeof onDisconnect === 'function') {
-        onDisconnect();
-      }
-    });
+    req.on('close', cleanup);
+    res.on('close', cleanup);
   }
 
   handleBotRequest(req, res, next) {
@@ -2880,6 +2977,8 @@ class BotConfigService {
 
     if (url.pathname === '/api/bot/config/stream' && req.method === 'GET') {
       if (!this.verifyBotSecret(req, res)) return true;
+      const releaseSse = botSseLimiter.acquire(req, res);
+      if (!releaseSse) return true;
 
       this.lastSeenAt = new Date().toISOString();
       this.openSseStream(
@@ -2897,6 +2996,7 @@ class BotConfigService {
           serverTime: this.lastSeenAt,
         },
         () => {
+          releaseSse();
           this.broadcastToAdminSse({
             type: 'bot_status',
             fields: this.fields,
@@ -3955,11 +4055,19 @@ class BotConfigService {
     if (url.pathname === '/api/admin/bot/stream' && req.method === 'GET') {
       const session = adminAuthService.requireAdmin(req, res);
       if (!session) return true;
+      const releaseSse = adminSseLimiter.acquire(req, res);
+      if (!releaseSse) return true;
 
-      this.openSseStream(req, res, this.adminSseClients, {
-        type: 'init',
-        ...this.getAdminSnapshot(),
-      });
+      this.openSseStream(
+        req,
+        res,
+        this.adminSseClients,
+        {
+          type: 'init',
+          ...this.getAdminSnapshot(),
+        },
+        releaseSse
+      );
       return true;
     }
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import ChannelSearchSelect from './ChannelSearchSelect.jsx';
 import DiscordFormattingHints, { renderDiscordPreviewText } from './DiscordFormattingHints.jsx';
+import { sanitizeHttpUrl } from './discordEmbedUtils.js';
 
 function formatarDuracaoInatividade(segundos) {
   const s = Math.max(0, Math.floor(Number(segundos) || 0));
@@ -349,11 +350,15 @@ export default function TicketsManager({
   const [feedback, setFeedback] = useState(null);
   const [agoraMs, setAgoraMs] = useState(() => Date.now());
 
-  // Atualiza contador visual de inatividade a cada 30s
+  // Atualiza contador visual de inatividade apenas enquanto os tickets abertos estão visíveis
   useEffect(() => {
+    if (subAba !== 'lista' || abaHistorico !== 'abertos') {
+      return undefined;
+    }
+    setAgoraMs(Date.now());
     const timer = setInterval(() => setAgoraMs(Date.now()), 30000);
     return () => clearInterval(timer);
-  }, []);
+  }, [subAba, abaHistorico]);
 
   const painelBase = useMemo(
     () => normalizarPainelParaEstado(ticketsData?.panel),
@@ -1060,18 +1065,21 @@ export default function TicketsManager({
                     <article key={item.id} className={`ticket-card nivel-${nivel}`}>
                       <div className="ticket-card-topo">
                         <div className="admin-punicao-usuario">
-                          {item.creatorAvatar ? (
-                            <img
-                              src={item.creatorAvatar}
-                              alt={item.creatorName}
-                              className="admin-punicao-avatar"
-                              loading="lazy"
-                            />
-                          ) : (
-                            <div className="admin-punicao-avatar fallback" aria-hidden="true">
-                              {iniciaisDoNome(item.creatorName)}
-                            </div>
-                          )}
+                          {(() => {
+                            const safeCreatorAvatar = sanitizeHttpUrl(item.creatorAvatar);
+                            return safeCreatorAvatar ? (
+                              <img
+                                src={safeCreatorAvatar}
+                                alt={item.creatorName}
+                                className="admin-punicao-avatar"
+                                loading="lazy"
+                              />
+                            ) : (
+                              <div className="admin-punicao-avatar fallback" aria-hidden="true">
+                                {iniciaisDoNome(item.creatorName)}
+                              </div>
+                            );
+                          })()}
                           <div className="admin-punicao-nome-grupo">
                             <strong>
                               #{item.number} • #{item.channelName}
@@ -1305,8 +1313,8 @@ export default function TicketsManager({
       {subAba === 'config' && (
         <div className="embed-studio-grid">
           {/* Coluna Esquerda: Formulário */}
-          <div className="embed-editor-col">
-            <div className="embed-grupo">
+          <div className="embed-editor-coluna">
+            <div className="embed-editor-grupo">
               <h4>Canal e Aparência da Mensagem</h4>
 
               <div className="embed-campos-2col">
@@ -1463,7 +1471,7 @@ export default function TicketsManager({
             </div>
 
             {/* Opções que aparecem na mensagem para o jogador abrir o ticket */}
-            <div className="embed-grupo">
+            <div className="embed-editor-grupo">
               <div className="embed-grupo-header">
                 <div>
                   <h4>Opções de Ticket ({panelForm.options.length}/25)</h4>
@@ -2024,7 +2032,7 @@ export default function TicketsManager({
             </div>
 
             {/* Mensagens de fluxo e avisos dos tickets */}
-            <div className="embed-grupo">
+            <div className="embed-editor-grupo">
               <div className="embed-grupo-header">
                 <div>
                   <h4>Mensagens de Fluxo e Avisos</h4>
@@ -2161,13 +2169,16 @@ export default function TicketsManager({
                         {renderDiscordPreviewText(panelForm.description, channels)}
                       </div>
                     )}
-                    {panelForm.imageUrl.trim() && (
-                      <img
-                        src={panelForm.imageUrl.trim()}
-                        alt="Banner do painel de tickets"
-                        className="discord-embed-image"
-                      />
-                    )}
+                    {(() => {
+                      const safeBannerUrl = sanitizeHttpUrl(panelForm.imageUrl);
+                      return safeBannerUrl ? (
+                        <img
+                          src={safeBannerUrl}
+                          alt="Banner do painel de tickets"
+                          className="discord-embed-image"
+                        />
+                      ) : null;
+                    })()}
                     {panelForm.footerText.trim() && (
                       <div className="discord-embed-footer">
                         <span>{panelForm.footerText.trim()}</span>

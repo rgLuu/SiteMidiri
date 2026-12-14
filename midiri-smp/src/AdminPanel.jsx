@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import BotTextsManager from './BotTextsManager.jsx';
 import ChannelSearchSelect from './ChannelSearchSelect.jsx';
 import DiscordFormattingHints, { renderDiscordPreviewText } from './DiscordFormattingHints.jsx';
@@ -119,11 +119,11 @@ function formatarOrigemAlteracao(updatedBy) {
   return updatedBy;
 }
 
-function formatarTempoRestante(item) {
+function formatarTempoRestante(item, nowMs = 0) {
   if (item?.permanent) return 'Permanente';
   let secs = null;
-  if (item?.expiresAt) {
-    const diffMs = Date.parse(item.expiresAt) - Date.now();
+  if (item?.expiresAt && nowMs > 0) {
+    const diffMs = Date.parse(item.expiresAt) - nowMs;
     if (Number.isFinite(diffMs)) {
       secs = Math.max(0, Math.floor(diffMs / 1000));
     }
@@ -179,7 +179,10 @@ export default function AdminPanel({
 }) {
   const [overview, setOverview] = useState(null);
   const [carregandoOverview, setCarregandoOverview] = useState(false);
-  const [avatarFalhou, setAvatarFalhou] = useState(false);
+  const [avatarFalhouUrl, setAvatarFalhouUrl] = useState(null);
+  const [agoraMs, setAgoraMs] = useState(() => Date.now());
+  const fieldsRef = useRef({});
+  const schemaRef = useRef([]);
 
   const [schema, setSchema] = useState([]);
   const [fields, setFields] = useState({});
@@ -230,6 +233,23 @@ export default function AdminPanel({
   );
 
   useEffect(() => {
+    fieldsRef.current = fields;
+  }, [fields]);
+
+  useEffect(() => {
+    schemaRef.current = schema;
+  }, [schema]);
+
+  useEffect(() => {
+    if (abaAdminAtiva !== 'punicoes' || abaPunicoes !== 'ativas') {
+      return undefined;
+    }
+    setAgoraMs(Date.now());
+    const timer = setInterval(() => setAgoraMs(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, [abaAdminAtiva, abaPunicoes]);
+
+  useEffect(() => {
     if (!temPermissaoAdmin) {
       return undefined;
     }
@@ -256,6 +276,10 @@ export default function AdminPanel({
           if (cfgData?.ok) {
             const nextSchema = Array.isArray(cfgData.schema) ? cfgData.schema : [];
             const nextFields = cfgData.fields || {};
+            const prevServerFields = fieldsRef.current;
+            const prevServerSchema = schemaRef.current;
+            schemaRef.current = nextSchema;
+            fieldsRef.current = nextFields;
             setSchema(nextSchema);
             setFields(nextFields);
             setBotStatus(cfgData.botStatus || null);
@@ -287,7 +311,21 @@ export default function AdminPanel({
             if (cfgData.punishments && typeof cfgData.punishments === 'object') {
               setPunishments(cfgData.punishments);
             }
-            setDraft(extrairDraftValores(nextSchema, nextFields));
+            setDraft((prevDraft) => {
+              const nextDraft = extrairDraftValores(nextSchema, nextFields);
+              for (const item of nextSchema) {
+                if (item.category === 'modules') continue;
+                const key = item.key;
+                if (!Object.prototype.hasOwnProperty.call(prevDraft, key)) continue;
+                const prevItem = prevServerSchema.find((s) => s.key === key) || item;
+                const prevRaw = prevServerFields?.[key]?.value ?? prevItem?.defaultValue;
+                const prevStr = prevRaw === null || prevRaw === undefined ? '' : String(prevRaw);
+                if (String(prevDraft[key] ?? '').trim() !== prevStr.trim()) {
+                  nextDraft[key] = prevDraft[key];
+                }
+              }
+              return nextDraft;
+            });
           }
         }
       } catch {
@@ -303,12 +341,22 @@ export default function AdminPanel({
     carregarDados();
 
     try {
+      let sseErroCount = 0;
+      let verificandoSessao = false;
       eventSource = new EventSource('/api/admin/bot/stream');
+
+      eventSource.onopen = () => {
+        sseErroCount = 0;
+      };
+
       eventSource.onmessage = (event) => {
         if (cancelado) return;
+        sseErroCount = 0;
         try {
           const payload = JSON.parse(event.data);
+          const nextSchema = Array.isArray(payload.schema) ? payload.schema : schemaRef.current;
           if (Array.isArray(payload.schema)) {
+            schemaRef.current = payload.schema;
             setSchema(payload.schema);
           }
           if (payload.botStatus) {
@@ -351,6 +399,8 @@ export default function AdminPanel({
             setPunishments(payload.punishments);
           }
           if (payload.fields && typeof payload.fields === 'object') {
+            const prevServerFields = fieldsRef.current;
+            fieldsRef.current = payload.fields;
             setFields(payload.fields);
             if (payload.type === 'init' || (Array.isArray(payload.changedKeys) && payload.changedKeys.length > 0)) {
               setDraft((prevDraft) => {
@@ -362,7 +412,16 @@ export default function AdminPanel({
                 for (const key of keysToSync) {
                   if (key.startsWith('modules.')) continue;
                   const val = payload.fields[key]?.value;
-                  updated[key] = val === null || val === undefined ? '' : String(val);
+                  const nextStr = val === null || val === undefined ? '' : String(val);
+                  if (payload.type === 'init' && Object.prototype.hasOwnProperty.call(prevDraft, key)) {
+                    const itemDef = nextSchema.find((it) => it.key === key);
+                    const prevRaw = prevServerFields?.[key]?.value ?? itemDef?.defaultValue;
+                    const prevStr = prevRaw === null || prevRaw === undefined ? '' : String(prevRaw);
+                    if (String(prevDraft[key] ?? '').trim() !== prevStr.trim()) {
+                      continue;
+                    }
+                  }
+                  updated[key] = nextStr;
                 }
                 return updated;
               });
@@ -370,6 +429,52 @@ export default function AdminPanel({
           }
         } catch {
           // Ignora pacotes SSE malformados
+        }
+      };
+
+      eventSource.onerror = async () => {
+        if (cancelado || !eventSource) return;
+        sseErroCount += 1;
+
+        if (!verificandoSessao) {
+          verificandoSessao = true;
+          try {
+            const authRes = await fetch('/api/auth/me', {
+              credentials: 'same-origin',
+              cache: 'no-store',
+            });
+            if (!cancelado && (authRes.status === 401 || authRes.status === 403)) {
+              eventSource.close();
+              setAvisoBot({
+                tipo: 'erro',
+                texto: 'Sessão de administrador expirada. Recarregue a página ou faça login novamente.',
+              });
+              return;
+            }
+            if (!cancelado && authRes.ok) {
+              const authData = await authRes.json().catch(() => null);
+              if (authData && (!authData.authenticated || !authData.isAdmin)) {
+                eventSource.close();
+                setAvisoBot({
+                  tipo: 'erro',
+                  texto: 'Sessão de administrador expirada. Recarregue a página ou faça login novamente.',
+                });
+                return;
+              }
+            }
+          } catch {
+            // Rede temporariamente indisponível
+          } finally {
+            verificandoSessao = false;
+          }
+        }
+
+        if (!cancelado && sseErroCount >= 5) {
+          eventSource.close();
+          setAvisoBot({
+            tipo: 'erro',
+            texto: 'Conexão em tempo real do painel interrompida após várias falhas. Recarregue a página para reconectar.',
+          });
         }
       };
     } catch {
@@ -1032,13 +1137,13 @@ export default function AdminPanel({
                       style={{ borderLeftColor: '#9b59b6' }}
                     >
                       <div className="discord-embed-author">
-                        {adminUser?.picture && !avatarFalhou ? (
+                        {adminUser?.picture && avatarFalhouUrl !== adminUser.picture ? (
                           <img
                             src={adminUser.picture}
                             alt=""
                             className="discord-embed-author-icon"
                             referrerPolicy="no-referrer"
-                            onError={() => setAvatarFalhou(true)}
+                            onError={() => setAvatarFalhouUrl(adminUser.picture)}
                           />
                         ) : (
                           <img src="/midiri-logo.png" alt="" className="discord-embed-author-icon" />
@@ -1310,7 +1415,7 @@ export default function AdminPanel({
                             : 'Mutado'}
                       </span>
                       {!item.permanent && (
-                        <span className="pill-tempo-restante">{formatarTempoRestante(item)}</span>
+                        <span className="pill-tempo-restante">{formatarTempoRestante(item, agoraMs)}</span>
                       )}
                     </div>
                   </div>

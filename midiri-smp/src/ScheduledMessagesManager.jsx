@@ -531,20 +531,23 @@ export default function ScheduledMessagesManager({
       </div>
 
       {!botConnected && (
-        <div className="admin-aviso erro" role="status">
+        <div className="admin-alerta-erro" role="status">
           MidiriBOT offline no momento: agendamentos salvos ficarão armazenados e serão disparados
           assim que o bot reconectar (ou imediatamente no horário se ele voltar antes).
         </div>
       )}
 
       {feedback && (
-        <div className={`admin-aviso ${feedback.tipo}`} role="status">
+        <div
+          className={feedback.tipo === 'erro' ? 'admin-alerta-erro' : 'admin-alerta-sucesso'}
+          role="status"
+        >
           {feedback.texto}
         </div>
       )}
 
       <div className="embed-studio-grid">
-        <form className="embed-editor-form" onSubmit={handleSalvarAgendamento}>
+        <form className="embed-editor-coluna" onSubmit={handleSalvarAgendamento}>
           {/* Bloco 1: Destino e Modo de Envio */}
           <div className="embed-editor-grupo">
             <div className="embed-grupo-header">
@@ -779,7 +782,7 @@ export default function ScheduledMessagesManager({
             </div>
 
             {horarioNoPassado && (
-              <div className="admin-aviso erro" role="alert">
+              <div className="admin-alerta-erro" role="alert">
                 O horário escolhido está no passado no horário de Brasília. Escolha uma data/hora
                 futura para poder agendar.
               </div>
@@ -793,7 +796,7 @@ export default function ScheduledMessagesManager({
             <div className="admin-campo">
               <span className="admin-campo-label">Texto da mensagem (fora da embed)</span>
               <textarea
-                className="admin-input embed-textarea"
+                className="admin-input admin-textarea"
                 rows={3}
                 maxLength={2000}
                 placeholder="Digite o texto que será enviado no Discord (ou deixe vazio caso use apenas embed)..."
@@ -912,7 +915,7 @@ export default function ScheduledMessagesManager({
                 <div className="admin-campo">
                   <span className="admin-campo-label">Descrição da Embed</span>
                   <textarea
-                    className="admin-input embed-textarea"
+                    className="admin-input admin-textarea"
                     rows={4}
                     maxLength={4096}
                     value={form.embed.description}
@@ -964,7 +967,7 @@ export default function ScheduledMessagesManager({
                   </div>
                 </div>
 
-                <label className="embed-checkbox-linha">
+                <label className="embed-inline-check">
                   <input
                     type="checkbox"
                     checked={form.embed.timestamp}
@@ -991,11 +994,11 @@ export default function ScheduledMessagesManager({
                   {form.embed.fields.length > 0 && (
                     <div className="embed-fields-lista">
                       {form.embed.fields.map((field, idx) => (
-                        <div key={idx} className="embed-field-editor">
-                          <div className="embed-field-editor-topo">
+                        <div key={idx} className="embed-field-item">
+                          <div className="embed-field-topo">
                             <span>Campo #{idx + 1}</span>
-                            <div className="embed-field-editor-controles">
-                              <label className="embed-checkbox-linha">
+                            <div className="embed-field-acoes">
+                              <label className="embed-inline-check">
                                 <input
                                   type="checkbox"
                                   checked={field.inline}
@@ -1103,7 +1106,7 @@ export default function ScheduledMessagesManager({
         </div>
 
         {agendamentosFiltrados.length === 0 ? (
-          <div className="admin-vazio">
+          <div className="admin-punicoes-vazio">
             Nenhuma mensagem programada encontrada para este filtro.
           </div>
         ) : (
@@ -1131,9 +1134,11 @@ export default function ScheduledMessagesManager({
                         <span className={`scheduled-status-pill status-${item.status}`}>
                           {item.status === 'pendente'
                             ? 'Pendente'
-                            : item.status === 'enviada'
-                              ? 'Enviada'
-                              : 'Erro'}
+                            : item.status === 'enviando'
+                              ? 'Enviando...'
+                              : item.status === 'enviada'
+                                ? 'Enviada'
+                                : 'Erro'}
                         </span>
                       </div>
                     </div>
@@ -1160,13 +1165,13 @@ export default function ScheduledMessagesManager({
                           {isPendente ? 'Cancelar envio' : 'Excluir'}
                         </button>
                       ) : (
-                        <div className="ticket-confirmacao-inline" role="group" aria-label="Confirmar ação">
-                          <span className="ticket-confirmacao-inline-txt">
+                        <div className="ticket-inline-confirm" role="group" aria-label="Confirmar ação">
+                          <span className="ticket-inline-confirm-texto">
                             {isPendente ? 'Cancelar agendamento?' : 'Excluir registro?'}
                           </span>
                           <button
                             type="button"
-                            className="btn-admin-perigo-inline"
+                            className="ticket-inline-btn confirmar"
                             onClick={() => handleExcluirAgendamento(item.id)}
                             disabled={excluindoId === item.id}
                           >
@@ -1174,7 +1179,7 @@ export default function ScheduledMessagesManager({
                           </button>
                           <button
                             type="button"
-                            className="btn-admin-secundario-inline"
+                            className="ticket-inline-btn cancelar"
                             onClick={() => setConfirmacaoExclusaoId('')}
                             disabled={excluindoId === item.id}
                           >
@@ -1206,7 +1211,7 @@ export default function ScheduledMessagesManager({
                   )}
 
                   {item.status === 'erro' && item.errorMessage && (
-                    <div className="admin-aviso erro scheduled-erro-box" role="status">
+                    <div className="admin-alerta-erro scheduled-erro-box" role="status">
                       Falha no envio: {item.errorMessage}
                     </div>
                   )}

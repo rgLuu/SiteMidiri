@@ -1,5 +1,5 @@
 import { renderDiscordPreviewText } from './DiscordFormattingHints.jsx';
-import { hasEmbedContent } from './discordEmbedUtils.js';
+import { hasEmbedContent, sanitizeHttpUrl } from './discordEmbedUtils.js';
 
 export default function DiscordMessagePreview({
   titleHeader = 'Pré-visualização (Discord)',
@@ -23,9 +23,13 @@ export default function DiscordMessagePreview({
     requireEmbedOrContent === 'embedOnly' ? !temEmbed : !temEmbed && !textoFora;
 
   const isWebhook = sendMode === 'webhook';
-  const avatarSrc = isWebhook && String(webhookAvatarUrl || '').trim()
-    ? String(webhookAvatarUrl).trim()
-    : '/midiri-logo.png';
+  const safeWebhookAvatar = isWebhook ? sanitizeHttpUrl(webhookAvatarUrl) : '';
+  const avatarSrc = safeWebhookAvatar || '/midiri-logo.png';
+  const safeAuthorIcon = sanitizeHttpUrl(emb.authorIconUrl);
+  const safeTitleUrl = sanitizeHttpUrl(emb.url);
+  const safeThumbnailUrl = sanitizeHttpUrl(emb.thumbnailUrl);
+  const safeImageUrl = sanitizeHttpUrl(emb.imageUrl);
+  const safeFooterIcon = sanitizeHttpUrl(emb.footerIconUrl);
   const autorLabel = isWebhook
     ? String(webhookName || '').trim() || 'Midiri SMP'
     : 'MidiriBOT';
@@ -66,8 +70,8 @@ export default function DiscordMessagePreview({
               <div className="discord-embed-main">
                 {String(emb.authorName || '').trim() && (
                   <div className="discord-embed-author">
-                    {String(emb.authorIconUrl || '').trim() && (
-                      <img src={emb.authorIconUrl} alt="" className="discord-embed-author-icon" />
+                    {safeAuthorIcon && (
+                      <img src={safeAuthorIcon} alt="" className="discord-embed-author-icon" />
                     )}
                     <span>{emb.authorName}</span>
                   </div>
@@ -75,8 +79,8 @@ export default function DiscordMessagePreview({
 
                 {String(emb.title || '').trim() && (
                   <div className="discord-embed-title">
-                    {String(emb.url || '').trim() ? (
-                      <a href={emb.url} target="_blank" rel="noreferrer">
+                    {safeTitleUrl ? (
+                      <a href={safeTitleUrl} target="_blank" rel="noopener noreferrer">
                         {emb.title}
                       </a>
                     ) : (
@@ -113,19 +117,19 @@ export default function DiscordMessagePreview({
                 )}
               </div>
 
-              {String(emb.thumbnailUrl || '').trim() && (
-                <img src={emb.thumbnailUrl} alt="" className="discord-embed-thumb" />
+              {safeThumbnailUrl && (
+                <img src={safeThumbnailUrl} alt="" className="discord-embed-thumb" />
               )}
             </div>
 
-            {String(emb.imageUrl || '').trim() && (
-              <img src={emb.imageUrl} alt="" className="discord-embed-image" />
+            {safeImageUrl && (
+              <img src={safeImageUrl} alt="" className="discord-embed-image" />
             )}
 
             {(String(emb.footerText || '').trim() || emb.timestamp) && (
               <div className="discord-embed-footer">
-                {String(emb.footerIconUrl || '').trim() && (
-                  <img src={emb.footerIconUrl} alt="" className="discord-embed-footer-icon" />
+                {safeFooterIcon && (
+                  <img src={safeFooterIcon} alt="" className="discord-embed-footer-icon" />
                 )}
                 <span>
                   {String(emb.footerText || '').trim()}

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import AdminPanel from './AdminPanel.jsx';
+import { sanitizeHttpUrl } from './discordEmbedUtils.js';
 import './App.css';
 
 const DISCORD_INVITE_URL = 'https://discord.gg/midirismp';
@@ -340,8 +341,19 @@ function App() {
   // EFEITO 1: Conexão em Tempo Real (SSE + fallback REST)
   // ==========================================
   useEffect(() => {
+    if (rotaAdmin) {
+      return undefined;
+    }
+
     let eventSource = null;
     let fallbackTimer = null;
+
+    const limparFallbackTimer = () => {
+      if (fallbackTimer) {
+        clearInterval(fallbackTimer);
+        fallbackTimer = null;
+      }
+    };
 
     const carregarSnapshot = async () => {
       try {
@@ -371,7 +383,12 @@ function App() {
     try {
       eventSource = new EventSource('/api/chat/stream');
 
+      eventSource.onopen = () => {
+        limparFallbackTimer();
+      };
+
       eventSource.onmessage = (event) => {
+        limparFallbackTimer();
         try {
           const payload = JSON.parse(event.data);
 
@@ -426,9 +443,9 @@ function App() {
 
     return () => {
       if (eventSource) eventSource.close();
-      if (fallbackTimer) clearInterval(fallbackTimer);
+      limparFallbackTimer();
     };
-  }, []);
+  }, [rotaAdmin]);
 
   // ==========================================
   // EFEITO 2: Rolagem Inteligente do Chat
@@ -672,22 +689,25 @@ function App() {
                 aria-label="Menu da conta administrativa"
                 title={authAdmin.user?.name || 'Conta administrativa'}
               >
-                {authAdmin.user?.picture && avatarHeaderErroUrl !== authAdmin.user.picture ? (
-                  <img
-                    src={authAdmin.user.picture}
-                    alt={authAdmin.user.name || 'Administrador'}
-                    className="header-admin-avatar"
-                    referrerPolicy="no-referrer"
-                    onError={() => setAvatarHeaderErroUrl(authAdmin.user.picture)}
-                  />
-                ) : (
-                  <span
-                    className="header-admin-avatar header-admin-avatar-fallback"
-                    aria-hidden="true"
-                  >
-                    {iniciaisAdminHeader}
-                  </span>
-                )}
+                {(() => {
+                  const safeAdminPic = sanitizeHttpUrl(authAdmin.user?.picture);
+                  return safeAdminPic && avatarHeaderErroUrl !== safeAdminPic ? (
+                    <img
+                      src={safeAdminPic}
+                      alt={authAdmin.user?.name || 'Administrador'}
+                      className="header-admin-avatar"
+                      referrerPolicy="no-referrer"
+                      onError={() => setAvatarHeaderErroUrl(safeAdminPic)}
+                    />
+                  ) : (
+                    <span
+                      className="header-admin-avatar header-admin-avatar-fallback"
+                      aria-hidden="true"
+                    >
+                      {iniciaisAdminHeader}
+                    </span>
+                  );
+                })()}
               </button>
 
               <button
@@ -845,17 +865,25 @@ function App() {
 
                           {Array.isArray(msg.anexos) && msg.anexos.length > 0 && (
                             <div className="anexos-mensagem">
-                              {msg.anexos.map((anexo, i) =>
-                                anexo.isImage ? (
+                              {msg.anexos.map((anexo, i) => {
+                                const safeAnexoUrl = sanitizeHttpUrl(anexo?.url);
+                                if (!safeAnexoUrl) {
+                                  return (
+                                    <span key={i} className="anexo-arquivo">
+                                      {anexo?.filename || 'Anexo'}
+                                    </span>
+                                  );
+                                }
+                                return anexo.isImage ? (
                                   <a
                                     key={i}
-                                    href={anexo.url}
+                                    href={safeAnexoUrl}
                                     target="_blank"
-                                    rel="noreferrer"
+                                    rel="noopener noreferrer"
                                     className="anexo-imagem-link"
                                   >
                                     <img
-                                      src={anexo.url}
+                                      src={safeAnexoUrl}
                                       alt={anexo.filename}
                                       className="anexo-imagem"
                                       loading="lazy"
@@ -864,15 +892,15 @@ function App() {
                                 ) : (
                                   <a
                                     key={i}
-                                    href={anexo.url}
+                                    href={safeAnexoUrl}
                                     target="_blank"
-                                    rel="noreferrer"
+                                    rel="noopener noreferrer"
                                     className="anexo-arquivo"
                                   >
                                     {anexo.filename}
                                   </a>
-                                )
-                              )}
+                                );
+                              })}
                             </div>
                           )}
                         </div>
@@ -907,9 +935,9 @@ function App() {
               ></iframe>
             </div>
             <a
-              href={DISCORD_INVITE_URL}
+              href={sanitizeHttpUrl(DISCORD_INVITE_URL) || '#'}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="btn-discord"
             >
               <span>Jogue aqui!</span>
@@ -946,23 +974,27 @@ function App() {
         </div>
 
         <nav className="drawer-lista-links">
-          {LINKS_RELACIONADOS.map((item) => (
-            <a
-              key={item.url}
-              href={item.url}
-              target="_blank"
-              rel="noreferrer"
-              className="drawer-link-card"
-            >
-              <div className="drawer-link-texto">
-                <span className="drawer-link-titulo">{item.titulo}</span>
-                <span className="drawer-link-desc">{item.descricao}</span>
-              </div>
-              <span className="drawer-link-icone">
-                <IconeExterno />
-              </span>
-            </a>
-          ))}
+          {LINKS_RELACIONADOS.map((item) => {
+            const safeLinkUrl = sanitizeHttpUrl(item.url);
+            if (!safeLinkUrl) return null;
+            return (
+              <a
+                key={item.url}
+                href={safeLinkUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="drawer-link-card"
+              >
+                <div className="drawer-link-texto">
+                  <span className="drawer-link-titulo">{item.titulo}</span>
+                  <span className="drawer-link-desc">{item.descricao}</span>
+                </div>
+                <span className="drawer-link-icone">
+                  <IconeExterno />
+                </span>
+              </a>
+            );
+          })}
         </nav>
 
         <div className="drawer-rodape">
@@ -979,19 +1011,23 @@ function App() {
       <footer className="site-footer">
         <div className="footer-interno">
           <div className="footer-redes">
-            {REDES_SOCIAIS.map((rede) => (
-              <a
-                key={rede.nome}
-                href={rede.url}
-                target="_blank"
-                rel="noreferrer"
-                className="footer-rede-link"
-                aria-label={rede.nome}
-                title={rede.nome}
-              >
-                <IconeRedeSocial tipo={rede.tipo} />
-              </a>
-            ))}
+            {REDES_SOCIAIS.map((rede) => {
+              const safeSocialUrl = sanitizeHttpUrl(rede.url);
+              if (!safeSocialUrl) return null;
+              return (
+                <a
+                  key={rede.nome}
+                  href={safeSocialUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="footer-rede-link"
+                  aria-label={rede.nome}
+                  title={rede.nome}
+                >
+                  <IconeRedeSocial tipo={rede.tipo} />
+                </a>
+              );
+            })}
           </div>
         </div>
       </footer>

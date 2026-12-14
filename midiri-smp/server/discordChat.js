@@ -3,6 +3,7 @@ import {
   loadEnvConfig,
   loadNickColorOverrides,
 } from './envConfig.js';
+import { createSseLimiter } from './httpSecurity.js';
 import {
   discordColorToHex,
   getDeterministicNickColor,
@@ -10,6 +11,8 @@ import {
   parsePlayerIdentity,
   stripFormatting,
 } from './mcColors.js';
+
+const chatSseLimiter = createSseLimiter({ maxPerIp: 6, maxGlobal: 200 });
 
 const DISCORD_API_BASE = 'https://discord.com/api/v10';
 const DISCORD_GATEWAY_FALLBACK = 'wss://gateway.discord.gg/?v=10&encoding=json';
@@ -24,9 +27,15 @@ const USER_AGENT = 'MidiriSMP-WebChat (https://github.com/midiri-smp, 2.0)';
 function formatTimeBrazil(isoTimestamp) {
   const date = isoTimestamp ? new Date(isoTimestamp) : new Date();
   if (Number.isNaN(date.getTime())) {
-    return new Date().toLocaleTimeString('pt-BR', { hour12: false });
+    return new Date().toLocaleTimeString('pt-BR', {
+      hour12: false,
+      timeZone: 'America/Sao_Paulo',
+    });
   }
-  return date.toLocaleTimeString('pt-BR', { hour12: false });
+  return date.toLocaleTimeString('pt-BR', {
+    hour12: false,
+    timeZone: 'America/Sao_Paulo',
+  });
 }
 
 function unescapeDiscordMarkdown(text) {
@@ -1813,6 +1822,9 @@ class DiscordChatService {
     }
 
     if (url.pathname === '/api/chat/stream' && req.method === 'GET') {
+      const releaseSse = chatSseLimiter.acquire(req, res);
+      if (!releaseSse) return true;
+
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-cache, no-transform',
@@ -1831,20 +1843,30 @@ class DiscordChatService {
 
       this.clients.add(res);
 
+      let cleanedUp = false;
+      const cleanup = () => {
+        if (cleanedUp) return;
+        cleanedUp = true;
+        clearInterval(keepAlive);
+        this.clients.delete(res);
+        releaseSse();
+      };
+
       // Keepalive SSE a cada 25s para proxies/navegadores não derrubarem a conexão
       const keepAlive = setInterval(() => {
         try {
           res.write(': ping\n\n');
         } catch {
-          clearInterval(keepAlive);
-          this.clients.delete(res);
+          cleanup();
         }
       }, 25000);
 
-      req.on('close', () => {
-        clearInterval(keepAlive);
-        this.clients.delete(res);
-      });
+      if (typeof keepAlive.unref === 'function') {
+        keepAlive.unref();
+      }
+
+      req.on('close', cleanup);
+      res.on('close', cleanup);
       return true;
     }
 
