@@ -2567,6 +2567,44 @@ body {
   text-align: center;
 }
 
+.discord-preview-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: 46px;
+  margin-top: 8px;
+}
+
+.discord-reaction-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: #2b2d31;
+  border: 1px solid rgba(88, 101, 242, 0.45);
+  color: #dbdee1;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.discord-reaction-emoji-img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
+.discord-reaction-emoji-unicode {
+  font-size: 0.96rem;
+  line-height: 1;
+}
+
+.discord-reaction-count {
+  font-size: 0.78rem;
+  color: #c9cdff;
+}
+
 /* Modais de Confirmação */
 .admin-modal-backdrop {
   position: fixed;
@@ -4484,8 +4522,20 @@ body {
   border-left: 3px solid var(--roxo-destaque);
 }
 
+.scheduled-item-card.status-ativa {
+  border-left-color: #38bdf8;
+}
+
 .scheduled-item-card.status-enviada {
   border-left-color: #22c55e;
+}
+
+.scheduled-item-card.status-encerrada {
+  border-left-color: #94a3b8;
+}
+
+.scheduled-item-card.status-enviando {
+  border-left-color: #a855f7;
 }
 
 .scheduled-item-card.status-erro {
@@ -4536,10 +4586,96 @@ body {
   border-color: rgba(34, 197, 94, 0.35);
 }
 
+.scheduled-status-pill.status-ativa {
+  background: rgba(56, 189, 248, 0.14);
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.scheduled-status-pill.status-enviando {
+  background: rgba(168, 85, 247, 0.14);
+  color: #c084fc;
+  border-color: rgba(168, 85, 247, 0.35);
+}
+
+.scheduled-status-pill.status-encerrada {
+  background: rgba(148, 163, 184, 0.14);
+  color: #94a3b8;
+  border-color: rgba(148, 163, 184, 0.35);
+}
+
 .scheduled-status-pill.status-erro {
   background: rgba(239, 68, 68, 0.14);
   color: #ef4444;
   border-color: rgba(239, 68, 68, 0.35);
+}
+
+.scheduled-kind-pill.reaction-role {
+  padding: 2px 9px;
+  border-radius: var(--raio-pill);
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: rgba(168, 85, 247, 0.16);
+  color: #d8b4fe;
+  border: 1px solid rgba(168, 85, 247, 0.4);
+}
+
+.scheduled-embed-contador {
+  font-size: 0.78rem;
+  color: var(--texto-secundario);
+}
+
+.scheduled-embed-contador.excedido {
+  color: #ef4444;
+  font-weight: 700;
+}
+
+.scheduled-rr-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.scheduled-rr-pair-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--raio-botao);
+  background: var(--bg-superficie-alt);
+  border: 1px solid var(--borda);
+}
+
+.scheduled-rr-pair-topo {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.scheduled-rr-resumo-lista {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.scheduled-rr-resumo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: var(--raio-botao);
+  background: var(--bg-superficie-alt);
+  border: 1px solid var(--borda);
+  font-size: 0.8rem;
+  color: var(--texto-principal);
+}
+
+.scheduled-rr-resumo-chip img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
 }
 
 .scheduled-item-meta {
@@ -4661,7 +4797,8 @@ body {
   }
 
   .discord-embed-card,
-  .discord-preview-vazio {
+  .discord-preview-vazio,
+  .discord-preview-reactions {
     margin-left: 0;
   }
 

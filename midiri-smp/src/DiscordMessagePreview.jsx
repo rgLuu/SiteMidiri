@@ -1,5 +1,10 @@
 import { renderDiscordPreviewText } from './DiscordFormattingHints.jsx';
-import { hasEmbedContent, sanitizeHttpUrl } from './discordEmbedUtils.js';
+import {
+  getDiscordCustomEmojiImageUrl,
+  hasEmbedContent,
+  parseDiscordReactionEmoji,
+  sanitizeHttpUrl,
+} from './discordEmbedUtils.js';
 
 export default function DiscordMessagePreview({
   titleHeader = 'Pré-visualização (Discord)',
@@ -10,6 +15,7 @@ export default function DiscordMessagePreview({
   content = '',
   embed = {},
   channels = [],
+  reactions = [],
   timestampLabel = 'Hoje às agora',
   emptyHint = 'Preencha os campos ao lado para visualizar a mensagem em tempo real.',
   requireEmbedOrContent = 'either', // 'either' | 'embedOnly'
@@ -19,6 +25,9 @@ export default function DiscordMessagePreview({
   const temEmbed = hasEmbedContent(emb);
   const textoFora = String(content || '').trim();
   const listaCanais = Array.isArray(channels) ? channels : [];
+  const listaReacoes = Array.isArray(reactions)
+    ? reactions.filter((item) => item && String(item.emoji || '').trim())
+    : [];
   const mostrarVazio =
     requireEmbedOrContent === 'embedOnly' ? !temEmbed : !temEmbed && !textoFora;
 
@@ -142,6 +151,34 @@ export default function DiscordMessagePreview({
         )}
 
         {mostrarVazio && <div className="discord-preview-vazio">{emptyHint}</div>}
+
+        {listaReacoes.length > 0 && (
+          <div className="discord-preview-reactions" aria-label="Pré-visualização das reações">
+            {listaReacoes.map((item, idx) => {
+              const parsed = parseDiscordReactionEmoji(item.emoji);
+              const customImgUrl = sanitizeHttpUrl(getDiscordCustomEmojiImageUrl(item.emoji));
+              const roleTooltip = item.roleName ? `@${item.roleName}` : item.emoji;
+              return (
+                <span
+                  key={`${item.key || item.emoji}-${idx}`}
+                  className="discord-reaction-pill"
+                  title={roleTooltip}
+                >
+                  {customImgUrl ? (
+                    <img
+                      src={customImgUrl}
+                      alt={`:${parsed.name || 'emoji'}:`}
+                      className="discord-reaction-emoji-img"
+                    />
+                  ) : (
+                    <span className="discord-reaction-emoji-unicode">{item.emoji.trim()}</span>
+                  )}
+                  <span className="discord-reaction-count">1</span>
+                </span>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

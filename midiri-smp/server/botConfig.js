@@ -789,8 +789,118 @@ export function sanitizeEmbedRecord(raw, existingRecord = null) {
 }
 
 const SAO_PAULO_TIMEZONE = 'America/Sao_Paulo';
-const SCHEDULED_STATUSES = new Set(['pendente', 'enviada', 'erro']);
+const SCHEDULED_STATUSES = new Set([
+  'pendente',
+  'enviando',
+  'enviada',
+  'ativa',
+  'encerrada',
+  'erro',
+]);
 const ISO_TIME_HM_RE = /^(\d{2}):(\d{2})(?::(\d{2}))?$/;
+const CUSTOM_DISCORD_EMOJI_RE = /^<a?:[a-zA-Z0-9_]{1,64}:(\d{15,22})>$/;
+const KEYCAP_EMOJI_RE = /^[0-9#*]\ufe0f?\u20e3$/;
+const ASCII_ONLY_RE = /^[\x00-\x7F]+$/;
+const UNICODE_EMOJI_LIKE_RE = /[\u200d\u20e3\ufe0f]|\p{So}|\p{Extended_Pictographic}/u;
+
+export function normalizeReactionEmoji(rawEmoji) {
+  const cleaned = typeof rawEmoji === 'string' ? rawEmoji.trim() : '';
+  if (!cleaned) {
+    throw Object.assign(new Error('Informe um emoji válido para cada par de Reaction Role.'), {
+      statusCode: 400,
+    });
+  }
+
+  if (cleaned.startsWith('<') || cleaned.endsWith('>')) {
+    const customMatch = CUSTOM_DISCORD_EMOJI_RE.exec(cleaned);
+    if (!customMatch) {
+      throw Object.assign(
+        new Error(
+          `Emoji customizado inválido (${cleaned}). Use o formato <:nome:id> ou <a:nome:id>.`
+        ),
+        { statusCode: 400 }
+      );
+    }
+    return {
+      emoji: cleaned,
+      key: `custom:${customMatch[1]}`,
+    };
+  }
+
+  if (cleaned.length > 16 || /\s/.test(cleaned)) {
+    throw Object.assign(
+      new Error(`Emoji inválido (${cleaned}). Informe um único emoji Unicode ou <:nome:id>.`),
+      { statusCode: 400 }
+    );
+  }
+
+  const isKeycap = KEYCAP_EMOJI_RE.test(cleaned);
+  if (ASCII_ONLY_RE.test(cleaned) && !isKeycap) {
+    throw Object.assign(
+      new Error(`Texto comum (${cleaned}) não é um emoji válido. Use um emoji ou <:nome:id>.`),
+      { statusCode: 400 }
+    );
+  }
+
+  if (!isKeycap && !UNICODE_EMOJI_LIKE_RE.test(cleaned)) {
+    throw Object.assign(
+      new Error(`Emoji inválido (${cleaned}). Use um emoji padrão Unicode ou <:nome:id>.`),
+      { statusCode: 400 }
+    );
+  }
+
+  return {
+    emoji: cleaned,
+    key: `unicode:${cleaned.replace(/\ufe0f/g, '')}`,
+  };
+}
+
+export function sanitizeReactionRoles(rawList, { required = false } = {}) {
+  const list = Array.isArray(rawList) ? rawList : [];
+  if (required && list.length === 0) {
+    throw Object.assign(
+      new Error('Configure pelo menos 1 par de emoji e cargo para o Reaction Role.'),
+      { statusCode: 400 }
+    );
+  }
+  if (list.length > 20) {
+    throw Object.assign(
+      new Error('O máximo permitido é 20 pares de emoji e cargo por mensagem.'),
+      { statusCode: 400 }
+    );
+  }
+
+  const seenKeys = new Set();
+  const result = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const { emoji, key } = normalizeReactionEmoji(item.emoji);
+    if (seenKeys.has(key)) {
+      throw Object.assign(
+        new Error(`O emoji ${emoji} está duplicado. Cada emoji só pode ser usado uma vez na mesma mensagem.`),
+        { statusCode: 400 }
+      );
+    }
+    const roleId =
+      item.roleId === null || item.roleId === undefined ? '' : String(item.roleId).trim();
+    if (!SNOWFLAKE_RE.test(roleId)) {
+      throw Object.assign(
+        new Error(`Selecione um cargo válido para o emoji ${emoji}.`),
+        { statusCode: 400 }
+      );
+    }
+    seenKeys.add(key);
+    result.push({ emoji, roleId });
+  }
+
+  if (required && result.length === 0) {
+    throw Object.assign(
+      new Error('Configure pelo menos 1 par de emoji e cargo válido para o Reaction Role.'),
+      { statusCode: 400 }
+    );
+  }
+  return result;
+}
 
 function getTimeZoneOffsetMs(timeZone, utcMs) {
   const formatter = new Intl.DateTimeFormat('en-US', {
@@ -898,7 +1008,19 @@ export function sanitizeScheduledMessageRecord(raw, existingRecord = null, optio
   }
 
   const name = cleanText(raw.name, 80);
-  const sendMode = String(raw.sendMode || '').trim().toLowerCase() === 'webhook' ? 'webhook' : 'bot';
+  const rawKind = String(raw.kind || '').trim().toLowerCase();
+  const isReactionRole = Boolean(raw.isReactionRole) || rawKind === 'reaction_role';
+  const kind = isReactionRole ? 'reaction_role' : 'message';
+
+  const rawSendMode = String(raw.sendMode || '').trim().toLowerCase();
+  if (isReactionRole && options?.fromAdmin && rawSendMode === 'webhook') {
+    throw Object.assign(
+      new Error('Agendamentos de Reaction Role só podem ser enviados pelo MidiriBOT.'),
+      { statusCode: 400 }
+    );
+  }
+  const sendMode = isReactionRole ? 'bot' : rawSendMode === 'webhook' ? 'webhook' : 'bot';
+
   const rawChannel =
     raw.channelId === null || raw.channelId === undefined ? '' : String(raw.channelId).trim();
   const channelId = SNOWFLAKE_RE.test(rawChannel) ? rawChannel : null;
@@ -917,22 +1039,22 @@ export function sanitizeScheduledMessageRecord(raw, existingRecord = null, optio
     );
   }
 
-  const rawWebhookUrlText = cleanText(raw.webhookUrl, 500);
+  const rawWebhookUrlText = isReactionRole ? '' : cleanText(raw.webhookUrl, 500);
   if (rawWebhookUrlText && !DISCORD_WEBHOOK_URL_RE.test(rawWebhookUrlText)) {
     throw Object.assign(
       new Error('URL de Webhook inválida. Use uma URL oficial https://discord.com/api/webhooks/...'),
       { statusCode: 400 }
     );
   }
-  const webhookUrl = cleanWebhookUrl(rawWebhookUrlText);
+  const webhookUrl = isReactionRole ? '' : cleanWebhookUrl(rawWebhookUrlText);
   const threadId =
     (rawThreadText && SNOWFLAKE_RE.test(rawThreadText) ? rawThreadText : null) ||
-    extractThreadIdFromWebhookUrl(rawWebhookUrlText);
+    (isReactionRole ? null : extractThreadIdFromWebhookUrl(rawWebhookUrlText));
 
   const rawWhId = typeof raw.webhookId === 'string' ? raw.webhookId.trim() : '';
-  const webhookId = EMBED_ID_RE.test(rawWhId) ? rawWhId : null;
-  const webhookName = cleanText(raw.webhookName, 80) || 'Midiri SMP';
-  const webhookAvatarUrl = cleanHttpUrl(raw.webhookAvatarUrl);
+  const webhookId = !isReactionRole && EMBED_ID_RE.test(rawWhId) ? rawWhId : null;
+  const webhookName = isReactionRole ? 'Midiri SMP' : cleanText(raw.webhookName, 80) || 'Midiri SMP';
+  const webhookAvatarUrl = isReactionRole ? '' : cleanHttpUrl(raw.webhookAvatarUrl);
   const content = cleanText(raw.content, 2000, true);
 
   const rawEmbed = raw.embed && typeof raw.embed === 'object' ? raw.embed : {};
@@ -1019,15 +1141,74 @@ export function sanitizeScheduledMessageRecord(raw, existingRecord = null, optio
     );
   }
 
+  let expiresAt = null;
+  let reactionRoles = [];
+  if (isReactionRole) {
+    if (
+      typeof raw.expiresDate === 'string' &&
+      raw.expiresDate.trim() &&
+      typeof raw.expiresTime === 'string' &&
+      raw.expiresTime.trim()
+    ) {
+      expiresAt = parseBrasiliaDateTimeToUtcIso(raw.expiresDate, raw.expiresTime);
+    } else if (typeof raw.expiresAt === 'string' && parseTimestampMs(raw.expiresAt) !== null) {
+      expiresAt = new Date(parseTimestampMs(raw.expiresAt)).toISOString();
+    }
+    const expiresAtMs = expiresAt ? parseTimestampMs(expiresAt) : null;
+    if (!expiresAt || expiresAtMs === null) {
+      throw Object.assign(
+        new Error('Informe a data e horário de término para o Reaction Role (Horário de Brasília).'),
+        { statusCode: 400 }
+      );
+    }
+    if (options?.requireFuture && status === 'pendente' && expiresAtMs <= nowMs) {
+      throw Object.assign(
+        new Error('A data e o horário de término não podem estar no passado (Horário de Brasília).'),
+        { statusCode: 400 }
+      );
+    }
+    if (expiresAtMs <= scheduledForMs) {
+      throw Object.assign(
+        new Error('A data e o horário de término devem ser posteriores ao horário de início.'),
+        { statusCode: 400 }
+      );
+    }
+    reactionRoles = sanitizeReactionRoles(raw.reactionRoles, { required: true });
+  }
+
   const errorMessage = status === 'erro' ? cleanText(raw.errorMessage, 500) : '';
+  const reactionWarnings = cleanText(raw.reactionWarnings, 500);
+  const dispatchStartedAt =
+    status === 'enviando' && typeof raw.dispatchStartedAt === 'string' && parseTimestampMs(raw.dispatchStartedAt) !== null
+      ? raw.dispatchStartedAt
+      : null;
+  const hasPublishedState = status === 'enviada' || status === 'ativa' || status === 'encerrada';
   const sentAt =
-    status === 'enviada' && typeof raw.sentAt === 'string' && parseTimestampMs(raw.sentAt) !== null
+    hasPublishedState && typeof raw.sentAt === 'string' && parseTimestampMs(raw.sentAt) !== null
       ? raw.sentAt
       : null;
   const sentMsgIdRaw = raw.sentMessageId ? String(raw.sentMessageId).trim() : '';
   const sentChIdRaw = raw.sentChannelId ? String(raw.sentChannelId).trim() : '';
-  const sentMessageId = status === 'enviada' && SNOWFLAKE_RE.test(sentMsgIdRaw) ? sentMsgIdRaw : null;
-  const sentChannelId = status === 'enviada' && SNOWFLAKE_RE.test(sentChIdRaw) ? sentChIdRaw : null;
+  const sentMessageId = hasPublishedState && SNOWFLAKE_RE.test(sentMsgIdRaw) ? sentMsgIdRaw : null;
+  const sentChannelId = hasPublishedState && SNOWFLAKE_RE.test(sentChIdRaw) ? sentChIdRaw : null;
+
+  const pubMsgRaw = raw.publishedMessageId ? String(raw.publishedMessageId).trim() : '';
+  const pubChRaw = raw.publishedChannelId ? String(raw.publishedChannelId).trim() : '';
+  const pubThRaw = raw.publishedThreadId ? String(raw.publishedThreadId).trim() : '';
+  const publishedMessageId = hasPublishedState
+    ? (SNOWFLAKE_RE.test(pubMsgRaw) ? pubMsgRaw : sentMessageId)
+    : null;
+  const publishedChannelId = hasPublishedState
+    ? (SNOWFLAKE_RE.test(pubChRaw) ? pubChRaw : sentChannelId || channelId)
+    : null;
+  const publishedThreadId = hasPublishedState
+    ? (SNOWFLAKE_RE.test(pubThRaw) ? pubThRaw : threadId)
+    : null;
+
+  const closedAt =
+    status === 'encerrada' && typeof raw.closedAt === 'string' && parseTimestampMs(raw.closedAt) !== null
+      ? raw.closedAt
+      : null;
 
   const createdAt =
     existingRecord?.createdAt ||
@@ -1043,6 +1224,8 @@ export function sanitizeScheduledMessageRecord(raw, existingRecord = null, optio
   return {
     id,
     name,
+    kind,
+    isReactionRole,
     sendMode,
     channelId,
     threadId,
@@ -1053,12 +1236,20 @@ export function sanitizeScheduledMessageRecord(raw, existingRecord = null, optio
     content,
     embed,
     scheduledFor: scheduledForIso,
+    expiresAt,
+    reactionRoles,
     timezone: SAO_PAULO_TIMEZONE,
     status,
     errorMessage,
+    reactionWarnings,
+    dispatchStartedAt,
     sentAt,
     sentMessageId,
     sentChannelId,
+    publishedMessageId,
+    publishedChannelId,
+    publishedThreadId,
+    closedAt,
     createdAt,
     updatedAt,
     updatedBy,
@@ -2297,17 +2488,24 @@ class BotConfigService {
 
   listScheduledMessages() {
     const all = Array.from(this.scheduledMessagesMap.values());
+    const active = all
+      .filter((item) => item.status === 'ativa')
+      .sort((a, b) =>
+        String(a.expiresAt || a.scheduledFor || '').localeCompare(
+          String(b.expiresAt || b.scheduledFor || '')
+        )
+      );
     const pending = all
       .filter((item) => item.status === 'pendente')
       .sort((a, b) => String(a.scheduledFor || '').localeCompare(String(b.scheduledFor || '')));
     const history = all
-      .filter((item) => item.status !== 'pendente')
+      .filter((item) => item.status !== 'pendente' && item.status !== 'ativa')
       .sort((a, b) =>
-        String(b.sentAt || b.updatedAt || b.scheduledFor || '').localeCompare(
-          String(a.sentAt || a.updatedAt || a.scheduledFor || '')
+        String(b.closedAt || b.sentAt || b.updatedAt || b.scheduledFor || '').localeCompare(
+          String(a.closedAt || a.sentAt || a.updatedAt || a.scheduledFor || '')
         )
       );
-    return [...pending, ...history];
+    return [...active, ...pending, ...history];
   }
 
   exportScheduledMessagesSyncState() {
@@ -2358,8 +2556,21 @@ class BotConfigService {
         if (localDelMs !== null && localDelMs >= remMs) continue;
 
         const localItem = this.scheduledMessagesMap.get(norm.id);
-        if (localItem && (localItem.status === 'enviada' || localItem.status === 'erro') && norm.status === 'pendente') {
-          continue;
+        if (localItem) {
+          const protectedFromPending =
+            localItem.status === 'enviando' ||
+            localItem.status === 'enviada' ||
+            localItem.status === 'ativa' ||
+            localItem.status === 'encerrada';
+          if (protectedFromPending && norm.status === 'pendente') {
+            continue;
+          }
+          if (
+            localItem.status === 'encerrada' &&
+            (norm.status === 'ativa' || norm.status === 'enviando')
+          ) {
+            continue;
+          }
         }
         const localMs = localItem ? parseTimestampMs(localItem.updatedAt) : null;
         if (!localItem || localMs === null || remMs > localMs) {
@@ -3266,6 +3477,72 @@ class BotConfigService {
           sendJson(res, err?.statusCode || 400, {
             ok: false,
             error: err?.message || 'Erro ao cancelar agendamento.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/scheduled-messages/close' && req.method === 'POST') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      readJsonBody(req)
+        .then(async (body) => {
+          const sid = String(body?.id || body?.scheduledMessageId || '').trim();
+          if (!EMBED_ID_RE.test(sid)) {
+            throw Object.assign(new Error('ID de agendamento inválido.'), { statusCode: 400 });
+          }
+
+          const existing = this.scheduledMessagesMap.get(sid);
+          if (!existing || existing.status !== 'ativa') {
+            throw Object.assign(
+              new Error('Apenas mensagens de Reaction Role com status ativo podem ser encerradas agora.'),
+              { statusCode: 400 }
+            );
+          }
+
+          const botResult = await this.dispatchBotJob('scheduled_action', {
+            action: 'close_reaction_role',
+            scheduledMessageId: sid,
+            closedBy: `site:${session.email}`,
+          });
+
+          if (!botResult?.ok) {
+            sendJson(res, 400, {
+              ok: false,
+              error: botResult?.error || 'O MidiriBOT não conseguiu encerrar o Reaction Role.',
+            });
+            return;
+          }
+
+          const nowIso = new Date().toISOString();
+          if (botResult.scheduledMessages && typeof botResult.scheduledMessages === 'object') {
+            this.mergeScheduledMessagesState(botResult.scheduledMessages);
+          } else if (botResult.scheduledMessage && typeof botResult.scheduledMessage === 'object') {
+            const normClosed = sanitizeScheduledMessageRecord(
+              botResult.scheduledMessage,
+              existing
+            );
+            this.scheduledMessagesMap.set(normClosed.id, normClosed);
+          }
+          this.saveToTempCache();
+          this.broadcastToAdminSse({
+            type: 'scheduled_messages_update',
+            scheduledMessages: this.listScheduledMessages(),
+            botStatus: this.getBotStatus(),
+            serverTime: nowIso,
+          });
+
+          sendJson(res, 200, {
+            ok: true,
+            scheduledMessage: botResult.scheduledMessage || this.scheduledMessagesMap.get(sid) || null,
+            scheduledMessages: this.listScheduledMessages(),
+          });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao encerrar Reaction Role.',
           });
         });
       return true;

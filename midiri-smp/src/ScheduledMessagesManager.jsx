@@ -2,11 +2,34 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import ChannelSearchSelect from './ChannelSearchSelect.jsx';
 import DiscordFormattingHints from './DiscordFormattingHints.jsx';
 import DiscordMessagePreview from './DiscordMessagePreview.jsx';
-import { hasEmbedContent } from './discordEmbedUtils.js';
+import {
+  DISCORD_EMBED_MAX_TOTAL_CHARS,
+  getDiscordCustomEmojiImageUrl,
+  getEmbedTotalChars,
+  hasEmbedContent,
+  parseDiscordReactionEmoji,
+  sanitizeHttpUrl,
+} from './discordEmbedUtils.js';
 
 const BRASILIA_TZ = 'America/Sao_Paulo';
 const SNOWFLAKE_RE = /^\d{15,22}$/;
 const CORES_RAPIDAS = ['#9333ea', '#5865f2', '#22c55e', '#eab308', '#ef4444', '#38bdf8'];
+
+function normalizarBuscaCargo(texto) {
+  return String(texto || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function criarParReactionRoleVazio(seed = Date.now()) {
+  return {
+    pairKey: `rr_${seed}_${Math.random().toString(36).slice(2, 7)}`,
+    emoji: '',
+    roleId: '',
+  };
+}
 
 function getTimeZoneOffsetMsBrasilia(utcMs) {
   const formatter = new Intl.DateTimeFormat('en-US', {
@@ -115,10 +138,13 @@ function criarEmbedOpcionalVazio() {
 }
 
 function criarFormularioAgendamentoInicial(defaultChannelId = '') {
-  const padrao = obterPartesBrasilia(Date.now() + 30 * 60 * 1000);
+  const agora = Date.now();
+  const padrao = obterPartesBrasilia(agora + 30 * 60 * 1000);
+  const padraoFim = obterPartesBrasilia(agora + (24 * 60 + 30) * 60 * 1000);
   return {
     id: null,
     name: '',
+    isReactionRole: false,
     sendMode: 'bot',
     channelId: defaultChannelId || '',
     threadId: '',
@@ -129,27 +155,45 @@ function criarFormularioAgendamentoInicial(defaultChannelId = '') {
     content: '',
     scheduledDate: padrao.date,
     scheduledTime: padrao.time,
+    expiresDate: padraoFim.date,
+    expiresTime: padraoFim.time,
+    reactionRoles: [criarParReactionRoleVazio()],
     embed: criarEmbedOpcionalVazio(),
   };
 }
 
 function clonarAgendamentoParaFormulario(item) {
-  const partes = item?.scheduledFor
-    ? obterPartesBrasilia(Date.parse(item.scheduledFor))
-    : obterPartesBrasilia(Date.now() + 30 * 60 * 1000);
+  const inicioMs = item?.scheduledFor ? Date.parse(item.scheduledFor) : Date.now() + 30 * 60 * 1000;
+  const partes = obterPartesBrasilia(Number.isNaN(inicioMs) ? Date.now() + 30 * 60 * 1000 : inicioMs);
+  const fimMs = item?.expiresAt ? Date.parse(item.expiresAt) : inicioMs + 24 * 60 * 60 * 1000;
+  const partesFim = obterPartesBrasilia(Number.isNaN(fimMs) ? inicioMs + 24 * 60 * 60 * 1000 : fimMs);
+  const isReactionRole = Boolean(item?.isReactionRole || item?.kind === 'reaction_role');
+  const pares =
+    Array.isArray(item?.reactionRoles) && item.reactionRoles.length > 0
+      ? item.reactionRoles.map((par, i) => ({
+          pairKey: `rr_edit_${i}_${Date.now()}`,
+          emoji: String(par?.emoji || ''),
+          roleId: String(par?.roleId || ''),
+        }))
+      : [criarParReactionRoleVazio()];
+
   return {
     id: item.id || null,
     name: item.name || '',
-    sendMode: item.sendMode === 'webhook' ? 'webhook' : 'bot',
+    isReactionRole,
+    sendMode: isReactionRole ? 'bot' : item.sendMode === 'webhook' ? 'webhook' : 'bot',
     channelId: item.channelId || '',
     threadId: item.threadId || '',
-    webhookId: item.webhookId || '',
+    webhookId: isReactionRole ? '' : item.webhookId || '',
     webhookName: item.webhookName || 'Midiri SMP',
     webhookAvatarUrl: item.webhookAvatarUrl || '',
     webhookUrl: item.webhookUrl || '',
     content: item.content || '',
     scheduledDate: partes.date,
     scheduledTime: partes.time,
+    expiresDate: partesFim.date,
+    expiresTime: partesFim.time,
+    reactionRoles: pares,
     embed: {
       title: item.embed?.title || '',
       url: item.embed?.url || '',
@@ -191,6 +235,7 @@ export default function ScheduledMessagesManager({
   webhooks = [],
   channels = [],
   threads = [],
+  roles = [],
   botConnected = false,
   onScheduledMessagesChange,
 }) {
@@ -200,7 +245,10 @@ export default function ScheduledMessagesManager({
   const [salvando, setSalvando] = useState(false);
   const [excluindoId, setExcluindoId] = useState('');
   const [confirmacaoExclusaoId, setConfirmacaoExclusaoId] = useState('');
-  const [filtroStatus, setFiltroStatus] = useState('todos'); // 'todos' | 'pendente' | 'enviada' | 'erro'
+  const [confirmacaoEncerrarId, setConfirmacaoEncerrarId] = useState('');
+  const [encerrandoId, setEncerrandoId] = useState('');
+  const [buscaCargoPorPar, setBuscaCargoPorPar] = useState({});
+  const [filtroStatus, setFiltroStatus] = useState('todos'); // 'todos' | 'ativa' | 'pendente' | 'enviada' | 'encerrada' | 'erro'
   const [feedback, setFeedback] = useState(null);
   const [agoraMs, setAgoraMs] = useState(() => Date.now());
 
@@ -216,17 +264,22 @@ export default function ScheduledMessagesManager({
   const listaWebhooks = useMemo(() => (Array.isArray(webhooks) ? webhooks : []), [webhooks]);
   const listaCanais = useMemo(() => (Array.isArray(channels) ? channels : []), [channels]);
   const listaThreads = useMemo(() => (Array.isArray(threads) ? threads : []), [threads]);
+  const listaCargos = useMemo(() => (Array.isArray(roles) ? roles : []), [roles]);
 
   const contadores = useMemo(() => {
+    let ativa = 0;
     let pendente = 0;
     let enviada = 0;
+    let encerrada = 0;
     let erro = 0;
     for (const item of listaAgendamentos) {
-      if (item.status === 'pendente') pendente += 1;
+      if (item.status === 'ativa') ativa += 1;
+      else if (item.status === 'pendente') pendente += 1;
       else if (item.status === 'enviada') enviada += 1;
+      else if (item.status === 'encerrada') encerrada += 1;
       else if (item.status === 'erro') erro += 1;
     }
-    return { total: listaAgendamentos.length, pendente, enviada, erro };
+    return { total: listaAgendamentos.length, ativa, pendente, enviada, encerrada, erro };
   }, [listaAgendamentos]);
 
   const agendamentosFiltrados = useMemo(() => {
@@ -293,6 +346,57 @@ export default function ScheduledMessagesManager({
     setForm((prev) => ({ ...prev, scheduledDate: partes.date, scheduledTime: partes.time }));
   };
 
+  const alternarTipoAgendamento = (isRR) => {
+    const ativar = Boolean(isRR);
+    setForm((prev) => ({
+      ...prev,
+      isReactionRole: ativar,
+      sendMode: ativar ? 'bot' : prev.sendMode,
+      reactionRoles:
+        Array.isArray(prev.reactionRoles) && prev.reactionRoles.length > 0
+          ? prev.reactionRoles
+          : [criarParReactionRoleVazio()],
+    }));
+  };
+
+  const aplicarDuracaoTermino = (duracaoMs) => {
+    const baseInicioMs = converterBrasiliaParaUtcMs(form.scheduledDate, form.scheduledTime);
+    const origemMs = baseInicioMs !== null ? baseInicioMs : Date.now() + 30 * 60 * 1000;
+    const fimPartes = obterPartesBrasilia(origemMs + duracaoMs);
+    setForm((prev) => ({
+      ...prev,
+      expiresDate: fimPartes.date,
+      expiresTime: fimPartes.time,
+    }));
+  };
+
+  const adicionarParReactionRole = () => {
+    if ((form.reactionRoles || []).length >= 20) return;
+    setForm((prev) => ({
+      ...prev,
+      reactionRoles: [...(prev.reactionRoles || []), criarParReactionRoleVazio()],
+    }));
+  };
+
+  const atualizarParReactionRole = (pairKey, campo, valor) => {
+    setForm((prev) => ({
+      ...prev,
+      reactionRoles: (prev.reactionRoles || []).map((par) =>
+        par.pairKey === pairKey ? { ...par, [campo]: valor } : par
+      ),
+    }));
+  };
+
+  const removerParReactionRole = (pairKey) => {
+    setForm((prev) => {
+      const restantes = (prev.reactionRoles || []).filter((par) => par.pairKey !== pairKey);
+      return {
+        ...prev,
+        reactionRoles: restantes.length > 0 ? restantes : [criarParReactionRoleVazio()],
+      };
+    });
+  };
+
   const adicionarField = () => {
     if (form.embed.fields.length >= 25) return;
     atualizarEmbed('fields', [...form.embed.fields, { name: '', value: '', inline: false }]);
@@ -320,6 +424,7 @@ export default function ScheduledMessagesManager({
   const resetarFormulario = () => {
     setForm(criarFormularioAgendamentoInicial(listaCanais?.[0]?.id || ''));
     setEmbedAberto(false);
+    setBuscaCargoPorPar({});
   };
 
   const abrirEdicao = (item) => {
@@ -327,12 +432,55 @@ export default function ScheduledMessagesManager({
     setForm(clonado);
     setEmbedAberto(hasEmbedContent(clonado.embed));
     setConfirmacaoExclusaoId('');
+    setConfirmacaoEncerrarId('');
+    setBuscaCargoPorPar({});
     setFeedback(null);
     topoFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const totalCharsEmbed = getEmbedTotalChars(form.embed);
+  const embedExcedeLimite = totalCharsEmbed > DISCORD_EMBED_MAX_TOTAL_CHARS;
   const horarioDigitadoUtcMs = converterBrasiliaParaUtcMs(form.scheduledDate, form.scheduledTime);
   const horarioNoPassado = horarioDigitadoUtcMs !== null && horarioDigitadoUtcMs <= agoraMs;
+  const terminoDigitadoUtcMs = form.isReactionRole
+    ? converterBrasiliaParaUtcMs(form.expiresDate, form.expiresTime)
+    : null;
+  const terminoNoPassado =
+    form.isReactionRole && terminoDigitadoUtcMs !== null && terminoDigitadoUtcMs <= agoraMs;
+  const terminoAntesDoInicio =
+    form.isReactionRole &&
+    horarioDigitadoUtcMs !== null &&
+    terminoDigitadoUtcMs !== null &&
+    terminoDigitadoUtcMs <= horarioDigitadoUtcMs;
+
+  const chavesEmojiPorPar = useMemo(() => {
+    const contagem = new Map();
+    const resultado = new Map();
+    for (const par of form.reactionRoles || []) {
+      const parsed = parseDiscordReactionEmoji(par.emoji);
+      if (parsed.valid) {
+        contagem.set(parsed.key, (contagem.get(parsed.key) || 0) + 1);
+      }
+      resultado.set(par.pairKey, parsed);
+    }
+    return { contagem, resultado };
+  }, [form.reactionRoles]);
+
+  const reactionPreviewItems = useMemo(() => {
+    if (!form.isReactionRole) return [];
+    const roleMap = new Map(listaCargos.map((r) => [r.id, r.name]));
+    return (form.reactionRoles || [])
+      .map((par) => {
+        const parsed = chavesEmojiPorPar.resultado.get(par.pairKey);
+        if (!parsed?.valid) return null;
+        return {
+          key: parsed.key,
+          emoji: parsed.emoji,
+          roleName: roleMap.get(par.roleId) || '',
+        };
+      })
+      .filter(Boolean);
+  }, [form.isReactionRole, form.reactionRoles, chavesEmojiPorPar, listaCargos]);
 
   const handleSalvarAgendamento = async (e) => {
     e.preventDefault();
@@ -348,6 +496,14 @@ export default function ScheduledMessagesManager({
       return;
     }
 
+    if (embedExcedeLimite) {
+      setFeedback({
+        tipo: 'erro',
+        texto: `A embed excede o limite de ${DISCORD_EMBED_MAX_TOTAL_CHARS} caracteres do Discord (${totalCharsEmbed}/${DISCORD_EMBED_MAX_TOTAL_CHARS}).`,
+      });
+      return;
+    }
+
     const tid = form.threadId.trim();
     if (tid && !SNOWFLAKE_RE.test(tid)) {
       setFeedback({
@@ -357,7 +513,8 @@ export default function ScheduledMessagesManager({
       return;
     }
 
-    if (form.sendMode === 'bot' && !form.channelId.trim() && !tid) {
+    const modoEfetivo = form.isReactionRole ? 'bot' : form.sendMode;
+    if (modoEfetivo === 'bot' && !form.channelId.trim() && !tid) {
       setFeedback({
         tipo: 'erro',
         texto: 'Selecione um canal de destino ou informe o ID do tópico para envio pelo bot.',
@@ -366,7 +523,7 @@ export default function ScheduledMessagesManager({
     }
 
     if (
-      form.sendMode === 'webhook' &&
+      modoEfetivo === 'webhook' &&
       !form.webhookUrl.trim() &&
       !form.channelId.trim() &&
       !tid
@@ -382,16 +539,82 @@ export default function ScheduledMessagesManager({
     if (alvoMs === null) {
       setFeedback({
         tipo: 'erro',
-        texto: 'Informe uma data e horário válidos (Horário de Brasília).',
+        texto: 'Informe uma data e horário de início válidos (Horário de Brasília).',
       });
       return;
     }
     if (alvoMs <= Date.now()) {
       setFeedback({
         tipo: 'erro',
-        texto: 'Não é possível agendar uma mensagem para data ou horário no passado (Horário de Brasília).',
+        texto: 'Não é possível agendar o início para data ou horário no passado (Horário de Brasília).',
       });
       return;
+    }
+
+    let expiresMs = null;
+    let paresLimpos = [];
+    if (form.isReactionRole) {
+      expiresMs = converterBrasiliaParaUtcMs(form.expiresDate, form.expiresTime);
+      if (expiresMs === null) {
+        setFeedback({
+          tipo: 'erro',
+          texto: 'Informe uma data e horário de término válidos para o Reaction Role (Horário de Brasília).',
+        });
+        return;
+      }
+      if (expiresMs <= Date.now()) {
+        setFeedback({
+          tipo: 'erro',
+          texto: 'A data e o horário de término não podem estar no passado (Horário de Brasília).',
+        });
+        return;
+      }
+      if (expiresMs <= alvoMs) {
+        setFeedback({
+          tipo: 'erro',
+          texto: 'A data e o horário de término devem ser posteriores ao horário de início.',
+        });
+        return;
+      }
+
+      const listaPares = Array.isArray(form.reactionRoles) ? form.reactionRoles : [];
+      if (listaPares.length === 0) {
+        setFeedback({
+          tipo: 'erro',
+          texto: 'Adicione pelo menos 1 par de emoji e cargo para o Reaction Role.',
+        });
+        return;
+      }
+
+      const chavesVistas = new Set();
+      for (let i = 0; i < listaPares.length; i += 1) {
+        const par = listaPares[i];
+        const parsedEmoji = parseDiscordReactionEmoji(par.emoji);
+        if (!parsedEmoji.valid) {
+          setFeedback({
+            tipo: 'erro',
+            texto: `Par #${i + 1}: informe um emoji Unicode válido ou customizado no formato <:nome:id>.`,
+          });
+          return;
+        }
+        if (chavesVistas.has(parsedEmoji.key)) {
+          setFeedback({
+            tipo: 'erro',
+            texto: `O emoji ${parsedEmoji.emoji} está duplicado. Cada emoji só pode aparecer uma vez.`,
+          });
+          return;
+        }
+        const rid = String(par.roleId || '').trim();
+        if (!SNOWFLAKE_RE.test(rid)) {
+          setFeedback({
+            tipo: 'erro',
+            texto: `Par #${i + 1} (${parsedEmoji.emoji}): selecione um cargo para atribuir.`,
+          });
+          return;
+        }
+        chavesVistas.add(parsedEmoji.key);
+        paresLimpos.push({ emoji: parsedEmoji.emoji, roleId: rid });
+      }
     }
 
     setSalvando(true);
@@ -404,18 +627,24 @@ export default function ScheduledMessagesManager({
           scheduledMessage: {
             id: form.id || undefined,
             name: form.name.trim(),
-            sendMode: form.sendMode,
+            kind: form.isReactionRole ? 'reaction_role' : 'message',
+            isReactionRole: form.isReactionRole,
+            sendMode: modoEfetivo,
             channelId: form.channelId.trim() || null,
             threadId: tid || null,
-            webhookId: form.sendMode === 'webhook' ? form.webhookId || null : null,
+            webhookId: !form.isReactionRole && modoEfetivo === 'webhook' ? form.webhookId || null : null,
             webhookName: form.webhookName.trim() || 'Midiri SMP',
-            webhookAvatarUrl: form.webhookAvatarUrl.trim(),
-            webhookUrl: form.webhookUrl.trim(),
+            webhookAvatarUrl: form.isReactionRole ? '' : form.webhookAvatarUrl.trim(),
+            webhookUrl: form.isReactionRole ? '' : form.webhookUrl.trim(),
             content: form.content,
             embed: form.embed,
             scheduledDate: form.scheduledDate,
             scheduledTime: form.scheduledTime,
             scheduledFor: new Date(alvoMs).toISOString(),
+            expiresDate: form.isReactionRole ? form.expiresDate : undefined,
+            expiresTime: form.isReactionRole ? form.expiresTime : undefined,
+            expiresAt: form.isReactionRole && expiresMs !== null ? new Date(expiresMs).toISOString() : null,
+            reactionRoles: form.isReactionRole ? paresLimpos : [],
           },
         }),
       });
@@ -427,12 +656,15 @@ export default function ScheduledMessagesManager({
         onScheduledMessagesChange?.(data.scheduledMessages);
       }
       const foiEdicao = Boolean(form.id);
+      const eraRR = form.isReactionRole;
       resetarFormulario();
       setFeedback({
         tipo: 'ok',
         texto: foiEdicao
           ? 'Agendamento atualizado com sucesso! O envio seguirá o horário de Brasília.'
-          : 'Mensagem programada salva! Ela será enviada automaticamente no horário agendado.',
+          : eraRR
+            ? 'Reaction Role agendado! O bot publicará no início, reagirá e apagará automaticamente ao término.'
+            : 'Mensagem programada salva! Ela será enviada automaticamente no horário agendado.',
       });
     } catch (err) {
       setFeedback({ tipo: 'erro', texto: err?.message || 'Erro ao salvar agendamento.' });
@@ -470,6 +702,35 @@ export default function ScheduledMessagesManager({
     }
   };
 
+  const handleEncerrarReactionRoleAgora = async (itemId) => {
+    setEncerrandoId(itemId);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/admin/bot/scheduled-messages/close', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: itemId }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'Não foi possível encerrar o Reaction Role agora.');
+      }
+      if (Array.isArray(data.scheduledMessages)) {
+        onScheduledMessagesChange?.(data.scheduledMessages);
+      }
+      setConfirmacaoEncerrarId('');
+      setFeedback({
+        tipo: 'ok',
+        texto: 'Reaction Role encerrado! A mensagem foi apagada no Discord e os cargos já obtidos foram mantidos.',
+      });
+    } catch (err) {
+      setFeedback({ tipo: 'erro', texto: err?.message || 'Erro ao encerrar Reaction Role.' });
+    } finally {
+      setEncerrandoId('');
+    }
+  };
+
   const agoraBrasiliaTexto = formatarBrasiliaDataHora(agoraMs);
   const canalPreview = form.channelId.trim()
     ? listaCanais.find((c) => c.id === form.channelId.trim())
@@ -478,7 +739,7 @@ export default function ScheduledMessagesManager({
     ? listaThreads.find((t) => t.id === form.threadId.trim())
     : null;
   const destinoPreviewMeta = [
-    form.sendMode === 'webhook' ? 'Webhook' : 'MidiriBOT',
+    form.isReactionRole ? 'Reaction Role • MidiriBOT' : form.sendMode === 'webhook' ? 'Webhook' : 'MidiriBOT',
     canalPreview ? `#${canalPreview.name}` : '',
     form.threadId.trim()
       ? threadPreview
@@ -491,7 +752,9 @@ export default function ScheduledMessagesManager({
 
   const horarioPreviewLabel =
     horarioDigitadoUtcMs !== null
-      ? `Agendado: ${formatarBrasiliaDataHora(horarioDigitadoUtcMs)}`
+      ? form.isReactionRole && terminoDigitadoUtcMs !== null
+        ? `${formatarBrasiliaDataHora(horarioDigitadoUtcMs)} → ${formatarBrasiliaDataHora(terminoDigitadoUtcMs)}`
+        : `Agendado: ${formatarBrasiliaDataHora(horarioDigitadoUtcMs)}`
       : 'Agendado (Brasília)';
 
   const descreverDestino = (item) => {
@@ -563,6 +826,32 @@ export default function ScheduledMessagesManager({
               )}
             </div>
 
+            <div className="admin-campo">
+              <span className="admin-campo-label">Tipo de agendamento</span>
+              <div className="embed-modo-switch" role="group" aria-label="Tipo de agendamento">
+                <button
+                  type="button"
+                  className={`admin-tab-btn ${!form.isReactionRole ? 'ativa' : ''}`}
+                  onClick={() => alternarTipoAgendamento(false)}
+                >
+                  Mensagem comum
+                </button>
+                <button
+                  type="button"
+                  className={`admin-tab-btn ${form.isReactionRole ? 'ativa' : ''}`}
+                  onClick={() => alternarTipoAgendamento(true)}
+                >
+                  Reaction Role
+                </button>
+              </div>
+              {form.isReactionRole && (
+                <span className="admin-campo-desc">
+                  Enviado exclusivamente pelo <strong>MidiriBOT</strong> para aplicar as reações
+                  configuradas, gerenciar os cargos automaticamente e apagar a mensagem ao término.
+                </span>
+              )}
+            </div>
+
             <div className="embed-campos-2col">
               <div className="admin-campo">
                 <span className="admin-campo-label">Nome do agendamento (opcional)</span>
@@ -570,34 +859,47 @@ export default function ScheduledMessagesManager({
                   type="text"
                   className="admin-input"
                   maxLength={80}
-                  placeholder="Ex.: Aviso Manutenção Semanal"
+                  placeholder={
+                    form.isReactionRole
+                      ? 'Ex.: Evento Temporário de Cargos'
+                      : 'Ex.: Aviso Manutenção Semanal'
+                  }
                   value={form.name}
                   onChange={(e) => atualizarCampo('name', e.target.value)}
                 />
               </div>
 
-              <div className="admin-campo">
-                <span className="admin-campo-label">Enviar usando</span>
-                <div className="embed-modo-switch">
-                  <button
-                    type="button"
-                    className={`admin-tab-btn ${form.sendMode === 'bot' ? 'ativa' : ''}`}
-                    onClick={() => atualizarCampo('sendMode', 'bot')}
-                  >
-                    MidiriBOT
-                  </button>
-                  <button
-                    type="button"
-                    className={`admin-tab-btn ${form.sendMode === 'webhook' ? 'ativa' : ''}`}
-                    onClick={() => atualizarCampo('sendMode', 'webhook')}
-                  >
-                    Webhook
-                  </button>
+              {!form.isReactionRole ? (
+                <div className="admin-campo">
+                  <span className="admin-campo-label">Enviar usando</span>
+                  <div className="embed-modo-switch">
+                    <button
+                      type="button"
+                      className={`admin-tab-btn ${form.sendMode === 'bot' ? 'ativa' : ''}`}
+                      onClick={() => atualizarCampo('sendMode', 'bot')}
+                    >
+                      MidiriBOT
+                    </button>
+                    <button
+                      type="button"
+                      className={`admin-tab-btn ${form.sendMode === 'webhook' ? 'ativa' : ''}`}
+                      onClick={() => atualizarCampo('sendMode', 'webhook')}
+                    >
+                      Webhook
+                    </button>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="admin-campo">
+                  <span className="admin-campo-label">Modo de envio</span>
+                  <div className="admin-input" aria-readonly="true">
+                    MidiriBOT (obrigatório para Reaction Role)
+                  </div>
+                </div>
+              )}
             </div>
 
-            {form.sendMode === 'webhook' && (
+            {!form.isReactionRole && form.sendMode === 'webhook' && (
               <div className="embed-webhook-box">
                 <div className="admin-campo">
                   <span className="admin-campo-label">Webhook salvo no painel (opcional)</span>
@@ -726,13 +1028,19 @@ export default function ScheduledMessagesManager({
           {/* Bloco 2: Data e Hora (Horário de Brasília) */}
           <div className="embed-editor-grupo">
             <div className="embed-grupo-header">
-              <h4>2. Data e Horário de Envio</h4>
+              <h4>
+                {form.isReactionRole
+                  ? '2. Início e Término do Reaction Role'
+                  : '2. Data e Horário de Envio'}
+              </h4>
               <span className="pill-meta">Fuso: Horário de Brasília (America/Sao_Paulo)</span>
             </div>
 
             <div className="scheduled-datetime-grid">
               <div className="admin-campo">
-                <span className="admin-campo-label">Data (Brasília)</span>
+                <span className="admin-campo-label">
+                  {form.isReactionRole ? 'Início — Data (Brasília)' : 'Data (Brasília)'}
+                </span>
                 <input
                   type="date"
                   className="admin-input"
@@ -743,7 +1051,9 @@ export default function ScheduledMessagesManager({
               </div>
 
               <div className="admin-campo">
-                <span className="admin-campo-label">Horário (Brasília)</span>
+                <span className="admin-campo-label">
+                  {form.isReactionRole ? 'Início — Horário (Brasília)' : 'Horário (Brasília)'}
+                </span>
                 <input
                   type="time"
                   className="admin-input"
@@ -754,7 +1064,7 @@ export default function ScheduledMessagesManager({
               </div>
 
               <div className="admin-campo">
-                <span className="admin-campo-label">Atalhos rápidos</span>
+                <span className="admin-campo-label">Atalhos de início</span>
                 <div className="scheduled-atalhos-linha">
                   <button
                     type="button"
@@ -781,10 +1091,75 @@ export default function ScheduledMessagesManager({
               </div>
             </div>
 
+            {form.isReactionRole && (
+              <div className="scheduled-datetime-grid">
+                <div className="admin-campo">
+                  <span className="admin-campo-label">Término (apagar em) — Data</span>
+                  <input
+                    type="date"
+                    className="admin-input"
+                    required
+                    value={form.expiresDate}
+                    onChange={(e) => atualizarCampo('expiresDate', e.target.value)}
+                  />
+                </div>
+
+                <div className="admin-campo">
+                  <span className="admin-campo-label">Término (apagar em) — Horário</span>
+                  <input
+                    type="time"
+                    className="admin-input"
+                    required
+                    value={form.expiresTime}
+                    onChange={(e) => atualizarCampo('expiresTime', e.target.value)}
+                  />
+                </div>
+
+                <div className="admin-campo">
+                  <span className="admin-campo-label">Duração a partir do início</span>
+                  <div className="scheduled-atalhos-linha">
+                    <button
+                      type="button"
+                      className="btn-admin-secundario"
+                      onClick={() => aplicarDuracaoTermino(60 * 60 * 1000)}
+                    >
+                      +1 hora
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-admin-secundario"
+                      onClick={() => aplicarDuracaoTermino(24 * 60 * 60 * 1000)}
+                    >
+                      +24 horas
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-admin-secundario"
+                      onClick={() => aplicarDuracaoTermino(7 * 24 * 60 * 60 * 1000)}
+                    >
+                      +7 dias
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {horarioNoPassado && (
               <div className="admin-alerta-erro" role="alert">
-                O horário escolhido está no passado no horário de Brasília. Escolha uma data/hora
-                futura para poder agendar.
+                O horário de início escolhido está no passado no horário de Brasília. Escolha uma
+                data/hora futura para poder agendar.
+              </div>
+            )}
+
+            {form.isReactionRole && terminoNoPassado && !horarioNoPassado && (
+              <div className="admin-alerta-erro" role="alert">
+                O horário de término está no passado no horário de Brasília.
+              </div>
+            )}
+
+            {form.isReactionRole && terminoAntesDoInicio && (
+              <div className="admin-alerta-erro" role="alert">
+                A data/hora de término deve ser posterior à data/hora de início.
               </div>
             )}
           </div>
@@ -810,7 +1185,12 @@ export default function ScheduledMessagesManager({
               <div>
                 <span className="admin-campo-label">Embed opcional</span>
                 <span className="admin-campo-desc">
-                  Se nenhum campo da embed estiver preenchido, apenas o texto acima será enviado.
+                  Se nenhum campo da embed estiver preenchido, apenas o texto acima será enviado.{' '}
+                  <span
+                    className={`scheduled-embed-contador ${embedExcedeLimite ? 'excedido' : ''}`}
+                  >
+                    ({totalCharsEmbed}/{DISCORD_EMBED_MAX_TOTAL_CHARS} caracteres)
+                  </span>
                 </span>
               </div>
               <div className="admin-form-acoes">
@@ -1040,17 +1420,184 @@ export default function ScheduledMessagesManager({
             )}
           </div>
 
+          {form.isReactionRole && (
+            <div className="embed-editor-grupo">
+              <div className="embed-grupo-header">
+                <div>
+                  <h4>4. Emojis e Cargos</h4>
+                  <span className="admin-campo-desc">
+                    Configure ao menos 1 par de emoji + cargo. Ao reagir, o bot entrega o cargo; ao
+                    remover a reação, o cargo é retirado. Após expirar, os cargos obtidos permanecem.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="btn-admin-secundario"
+                  onClick={adicionarParReactionRole}
+                  disabled={(form.reactionRoles || []).length >= 20}
+                >
+                  + Adicionar par ({(form.reactionRoles || []).length}/20)
+                </button>
+              </div>
+
+              <div className="scheduled-rr-lista">
+                {(form.reactionRoles || []).map((par, idx) => {
+                  const parsedEmoji = chavesEmojiPorPar.resultado.get(par.pairKey);
+                  const emojiDuplicado =
+                    parsedEmoji?.valid && (chavesEmojiPorPar.contagem.get(parsedEmoji.key) || 0) > 1;
+                  const emojiInvalido =
+                    Boolean(String(par.emoji || '').trim()) && parsedEmoji && !parsedEmoji.valid;
+
+                  const termoBusca = normalizarBuscaCargo(buscaCargoPorPar[par.pairKey] || '');
+                  const cargosFiltrados = termoBusca
+                    ? listaCargos.filter((r) => normalizarBuscaCargo(r.name).includes(termoBusca))
+                    : listaCargos;
+                  const cargoSelecionado = listaCargos.find((r) => r.id === par.roleId) || null;
+
+                  return (
+                    <div key={par.pairKey} className="scheduled-rr-pair-card">
+                      <div className="scheduled-rr-pair-topo">
+                        <strong>Par #{idx + 1}</strong>
+                        <div className="embed-field-acoes">
+                          {cargoSelecionado && (
+                            <span className="pill-meta">@{cargoSelecionado.name}</span>
+                          )}
+                          {(form.reactionRoles || []).length > 1 && (
+                            <button
+                              type="button"
+                              className="btn-admin-link perigo"
+                              onClick={() => removerParReactionRole(par.pairKey)}
+                            >
+                              Remover par
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="admin-campo">
+                        <span className="admin-campo-label">Emoji (Unicode ou &lt;:nome:id&gt;)</span>
+                        <input
+                          type="text"
+                          className="admin-input"
+                          maxLength={80}
+                          placeholder="Ex.: 🎉 ou <:vip:123456789012345678>"
+                          value={par.emoji}
+                          onChange={(e) =>
+                            atualizarParReactionRole(par.pairKey, 'emoji', e.target.value)
+                          }
+                        />
+                        {emojiInvalido && (
+                          <span className="scheduled-embed-contador excedido">
+                            Formato de emoji inválido. Use Unicode (ex.: 🎉) ou &lt;:nome:id&gt; /
+                            &lt;a:nome:id&gt;.
+                          </span>
+                        )}
+                        {emojiDuplicado && (
+                          <span className="scheduled-embed-contador excedido">
+                            Emoji duplicado na mesma mensagem. Escolha outro emoji.
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="admin-campo">
+                        <div className="ticket-roles-header">
+                          <span className="admin-campo-label">Cargo entregue por este emoji</span>
+                          <span className="pill-meta">
+                            {cargoSelecionado
+                              ? `@${cargoSelecionado.name}`
+                              : par.roleId
+                                ? `Cargo ${par.roleId}`
+                                : 'Nenhum selecionado'}
+                          </span>
+                        </div>
+
+                        {listaCargos.length > 0 ? (
+                          <>
+                            <input
+                              type="search"
+                              className="admin-input ticket-roles-search"
+                              placeholder="Buscar cargo pelo nome..."
+                              aria-label={`Buscar cargo do par ${idx + 1}`}
+                              value={buscaCargoPorPar[par.pairKey] || ''}
+                              onChange={(e) =>
+                                setBuscaCargoPorPar((prev) => ({
+                                  ...prev,
+                                  [par.pairKey]: e.target.value,
+                                }))
+                              }
+                            />
+                            <div className="ticket-roles-picker-single">
+                              {cargosFiltrados.length === 0 ? (
+                                <span className="admin-campo-desc">
+                                  Nenhum cargo encontrado com &ldquo;
+                                  {buscaCargoPorPar[par.pairKey]}&rdquo;.
+                                </span>
+                              ) : (
+                                cargosFiltrados.map((role) => {
+                                  const selecionado = par.roleId === role.id;
+                                  return (
+                                    <button
+                                      key={role.id}
+                                      type="button"
+                                      className={`ticket-role-row ${selecionado ? 'selecionado' : ''}`}
+                                      onClick={() =>
+                                        atualizarParReactionRole(
+                                          par.pairKey,
+                                          'roleId',
+                                          selecionado ? '' : role.id
+                                        )
+                                      }
+                                    >
+                                      <span className="ticket-role-row-left">
+                                        <span
+                                          className="ticket-role-dot"
+                                          style={{ background: role.color || '#a855f7' }}
+                                          aria-hidden="true"
+                                        />
+                                        <span>{role.name}</span>
+                                      </span>
+                                      <span className="ticket-role-row-status">
+                                        {selecionado ? 'Selecionado' : 'Selecionar'}
+                                      </span>
+                                    </button>
+                                  );
+                                })
+                              )}
+                            </div>
+                          </>
+                        ) : (
+                          <span className="admin-campo-desc">
+                            Lista de cargos indisponível enquanto o MidiriBOT não sincronizar os
+                            cargos do servidor.
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div className="admin-form-acoes">
             <button
               type="submit"
               className="btn-admin-salvar"
-              disabled={salvando || horarioNoPassado}
+              disabled={
+                salvando ||
+                embedExcedeLimite ||
+                horarioNoPassado ||
+                terminoNoPassado ||
+                terminoAntesDoInicio
+              }
             >
               {salvando
                 ? 'Salvando agendamento...'
                 : form.id
                   ? 'Salvar alterações do agendamento'
-                  : 'Agendar mensagem'}
+                  : form.isReactionRole
+                    ? 'Agendar Reaction Role'
+                    : 'Agendar mensagem'}
             </button>
           </div>
         </form>
@@ -1060,12 +1607,13 @@ export default function ScheduledMessagesManager({
           <DiscordMessagePreview
             titleHeader="Pré-visualização (Discord)"
             headerMeta={destinoPreviewMeta}
-            sendMode={form.sendMode}
+            sendMode={form.isReactionRole ? 'bot' : form.sendMode}
             webhookName={form.webhookName}
             webhookAvatarUrl={form.webhookAvatarUrl}
             content={form.content}
             embed={form.embed}
             channels={listaCanais}
+            reactions={reactionPreviewItems}
             timestampLabel={horarioPreviewLabel}
             emptyHint="Preencha o texto fora da embed ou configure os campos da embed ao lado para visualizar como a mensagem será enviada."
             requireEmbedOrContent="either"
@@ -1086,8 +1634,10 @@ export default function ScheduledMessagesManager({
           <div className="admin-punicoes-tabs">
             {[
               { id: 'todos', label: `Todos (${contadores.total})` },
+              { id: 'ativa', label: `Ativas (${contadores.ativa})` },
               { id: 'pendente', label: `Pendentes (${contadores.pendente})` },
               { id: 'enviada', label: `Enviadas (${contadores.enviada})` },
+              { id: 'encerrada', label: `Encerradas (${contadores.encerrada})` },
               { id: 'erro', label: `Com erro (${contadores.erro})` },
             ].map((tab) => (
               <button
@@ -1097,6 +1647,7 @@ export default function ScheduledMessagesManager({
                 onClick={() => {
                   setFiltroStatus(tab.id);
                   setConfirmacaoExclusaoId('');
+                  setConfirmacaoEncerrarId('');
                 }}
               >
                 {tab.label}
@@ -1113,11 +1664,19 @@ export default function ScheduledMessagesManager({
           <div className="scheduled-lista-cards">
             {agendamentosFiltrados.map((item) => {
               const isPendente = item.status === 'pendente';
-              const confirmando = confirmacaoExclusaoId === item.id;
+              const isAtiva = item.status === 'ativa';
+              const isRR = Boolean(item.isReactionRole || item.kind === 'reaction_role');
+              const confirmandoExclusao = confirmacaoExclusaoId === item.id;
+              const confirmandoEncerrar = confirmacaoEncerrarId === item.id;
               const tituloResumo =
                 item.name ||
                 item.embed?.title ||
-                (item.content ? item.content.slice(0, 60) : 'Mensagem programada');
+                (item.content
+                  ? item.content.slice(0, 60)
+                  : isRR
+                    ? 'Reaction Role programado'
+                    : 'Mensagem programada');
+              const paresItem = Array.isArray(item.reactionRoles) ? item.reactionRoles : [];
 
               return (
                 <article
@@ -1128,23 +1687,30 @@ export default function ScheduledMessagesManager({
                     <div className="scheduled-item-titulos">
                       <strong>{tituloResumo}</strong>
                       <div className="scheduled-item-badges">
+                        {isRR && (
+                          <span className="scheduled-kind-pill reaction-role">Reaction Role</span>
+                        )}
                         <span className="pill-meta">
-                          {item.sendMode === 'webhook' ? 'Webhook' : 'Bot'}
+                          {item.sendMode === 'webhook' && !isRR ? 'Webhook' : 'Bot'}
                         </span>
                         <span className={`scheduled-status-pill status-${item.status}`}>
                           {item.status === 'pendente'
                             ? 'Pendente'
                             : item.status === 'enviando'
                               ? 'Enviando...'
-                              : item.status === 'enviada'
-                                ? 'Enviada'
-                                : 'Erro'}
+                              : item.status === 'ativa'
+                                ? 'Ativa'
+                                : item.status === 'encerrada'
+                                  ? 'Encerrada'
+                                  : item.status === 'enviada'
+                                    ? 'Enviada'
+                                    : 'Erro'}
                         </span>
                       </div>
                     </div>
 
                     <div className="scheduled-item-acoes">
-                      {isPendente && !confirmando && (
+                      {isPendente && !confirmandoExclusao && (
                         <button
                           type="button"
                           className="btn-admin-secundario"
@@ -1155,16 +1721,68 @@ export default function ScheduledMessagesManager({
                         </button>
                       )}
 
-                      {!confirmando ? (
+                      {isAtiva && !confirmandoEncerrar && !confirmandoExclusao && (
+                        <button
+                          type="button"
+                          className="btn-admin-secundario"
+                          onClick={() => {
+                            setConfirmacaoExclusaoId('');
+                            setConfirmacaoEncerrarId(item.id);
+                          }}
+                          disabled={!botConnected || encerrandoId === item.id}
+                          title={
+                            botConnected
+                              ? 'Apagar a mensagem no Discord e encerrar o Reaction Role imediatamente'
+                              : 'MidiriBOT offline no momento'
+                          }
+                        >
+                          Encerrar agora
+                        </button>
+                      )}
+
+                      {isAtiva && confirmandoEncerrar && (
+                        <div
+                          className="ticket-inline-confirm"
+                          role="group"
+                          aria-label="Confirmar encerramento do Reaction Role"
+                        >
+                          <span className="ticket-inline-confirm-texto">
+                            Apagar mensagem e encerrar agora?
+                          </span>
+                          <button
+                            type="button"
+                            className="ticket-inline-btn confirmar"
+                            onClick={() => handleEncerrarReactionRoleAgora(item.id)}
+                            disabled={encerrandoId === item.id}
+                          >
+                            {encerrandoId === item.id ? 'Encerrando...' : 'Confirmar'}
+                          </button>
+                          <button
+                            type="button"
+                            className="ticket-inline-btn cancelar"
+                            onClick={() => setConfirmacaoEncerrarId('')}
+                            disabled={encerrandoId === item.id}
+                          >
+                            Voltar
+                          </button>
+                        </div>
+                      )}
+
+                      {!isAtiva && !confirmandoExclusao && (
                         <button
                           type="button"
                           className="btn-admin-link perigo"
-                          onClick={() => setConfirmacaoExclusaoId(item.id)}
+                          onClick={() => {
+                            setConfirmacaoEncerrarId('');
+                            setConfirmacaoExclusaoId(item.id);
+                          }}
                           disabled={excluindoId === item.id}
                         >
                           {isPendente ? 'Cancelar envio' : 'Excluir'}
                         </button>
-                      ) : (
+                      )}
+
+                      {!isAtiva && confirmandoExclusao && (
                         <div className="ticket-inline-confirm" role="group" aria-label="Confirmar ação">
                           <span className="ticket-inline-confirm-texto">
                             {isPendente ? 'Cancelar agendamento?' : 'Excluir registro?'}
@@ -1194,20 +1812,57 @@ export default function ScheduledMessagesManager({
                     <span>
                       <strong>Destino:</strong> {descreverDestino(item)}
                     </span>
-                    <span>
-                      <strong>Agendado para:</strong> {formatarBrasiliaDataHora(item.scheduledFor)}
-                    </span>
-                    {item.status === 'enviada' && item.sentAt && (
+                    {isRR && item.expiresAt ? (
                       <span>
-                        <strong>Enviada em:</strong> {formatarBrasiliaDataHora(item.sentAt)}
+                        <strong>Período:</strong> {formatarBrasiliaDataHora(item.scheduledFor)} →{' '}
+                        {formatarBrasiliaDataHora(item.expiresAt)}
+                      </span>
+                    ) : (
+                      <span>
+                        <strong>Agendado para:</strong> {formatarBrasiliaDataHora(item.scheduledFor)}
+                      </span>
+                    )}
+                    {(item.status === 'enviada' || item.status === 'ativa') && item.sentAt && (
+                      <span>
+                        <strong>Publicado em:</strong> {formatarBrasiliaDataHora(item.sentAt)}
+                      </span>
+                    )}
+                    {item.status === 'encerrada' && item.closedAt && (
+                      <span>
+                        <strong>Encerrado em:</strong> {formatarBrasiliaDataHora(item.closedAt)}
                       </span>
                     )}
                   </div>
+
+                  {isRR && paresItem.length > 0 && (
+                    <div className="scheduled-rr-resumo-lista" aria-label="Pares emoji e cargo">
+                      {paresItem.map((par, pIdx) => {
+                        const cargoObj = listaCargos.find((r) => r.id === par.roleId);
+                        const customImg = sanitizeHttpUrl(getDiscordCustomEmojiImageUrl(par.emoji));
+                        return (
+                          <span key={`${par.emoji}-${par.roleId}-${pIdx}`} className="scheduled-rr-resumo-chip">
+                            {customImg ? (
+                              <img src={customImg} alt={par.emoji} />
+                            ) : (
+                              <span>{par.emoji}</span>
+                            )}
+                            <span>→ {cargoObj ? `@${cargoObj.name}` : `Cargo ${par.roleId}`}</span>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
 
                   {item.content && (
                     <p className="scheduled-item-preview-txt">
                       {item.content.length > 180 ? `${item.content.slice(0, 180)}...` : item.content}
                     </p>
+                  )}
+
+                  {item.reactionWarnings && (
+                    <div className="admin-alerta-erro scheduled-erro-box" role="status">
+                      Aviso nas reações: {item.reactionWarnings}
+                    </div>
                   )}
 
                   {item.status === 'erro' && item.errorMessage && (

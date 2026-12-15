@@ -1228,6 +1228,7 @@ export default function AdminPanel({
         webhooks={webhooks}
         channels={channels}
         threads={threads}
+        roles={roles}
         botConnected={Boolean(statusBotAtual?.sseConnected)}
         onScheduledMessagesChange={setScheduledMessages}
       />
