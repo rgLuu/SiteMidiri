@@ -3302,6 +3302,35 @@ body {
   border-color: var(--borda-roxa);
 }
 
+.quiz-card.editando {
+  border-color: var(--borda-roxa);
+  background: var(--bg-chat-box);
+}
+
+.quiz-inline-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--borda);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.quiz-inline-editor-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.quiz-inline-editor-topo strong {
+  font-size: 0.9rem;
+  color: var(--roxo-brilho);
+}
+
 .quiz-card-topo {
   display: flex;
   align-items: flex-start;
@@ -4700,6 +4729,84 @@ body {
 }
 
 /* =========================================
+   PONTOS DE CHAT (CALL SOMENTE LEITURA)
+   ========================================= */
+.points-chat-aviso {
+  padding: 10px 14px;
+  border-radius: var(--raio-botao);
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  color: var(--texto-principal);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.points-chat-usuario,
+.points-chat-call-cell,
+.points-chat-total-cell,
+.points-chat-editor-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.points-chat-call-cell,
+.points-chat-total-cell {
+  align-items: flex-end;
+}
+
+.points-chat-sub {
+  font-size: 0.76rem;
+  color: var(--texto-mutado);
+}
+
+.points-chat-editor-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.points-chat-input {
+  width: 120px;
+  margin-top: 0;
+}
+
+.points-chat-btn-salvar {
+  padding: 8px 14px;
+  white-space: nowrap;
+}
+
+.points-chat-call-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: var(--raio-pill);
+  background: var(--bg-superficie-alt);
+  border: 1px solid var(--borda);
+  color: var(--texto-secundario);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.points-chat-delta {
+  font-size: 0.74rem;
+  color: #eab308;
+}
+
+.points-chat-feedback {
+  font-size: 0.76rem;
+  line-height: 1.3;
+}
+
+.points-chat-feedback.ok {
+  color: #4ade80;
+}
+
+.points-chat-feedback.erro {
+  color: #f87171;
+}
+
+/* =========================================
    BREAKPOINTS RESPONSIVOS (DESKTOP, TABLET, MOBILE)
 ========================================= */
 @media (min-width: 1600px) {
@@ -4749,6 +4856,16 @@ body {
   .quiz-editor-meta-grid,
   .tickets-cards-grid {
     grid-template-columns: 1fr;
+  }
+
+  .quiz-inline-editor .quiz-editor-rodape {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .quiz-inline-editor .admin-form-acoes {
+    width: 100%;
+    justify-content: flex-end;
   }
 
   .admin-punicoes-controles {

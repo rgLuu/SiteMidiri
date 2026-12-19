@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import BotTextsManager from './BotTextsManager.jsx';
+import ChatPointsManager from './ChatPointsManager.jsx';
 import ChannelSearchSelect from './ChannelSearchSelect.jsx';
 import DiscordFormattingHints, { renderDiscordPreviewText } from './DiscordFormattingHints.jsx';
 import EmbedBuilder from './EmbedBuilder.jsx';
@@ -208,6 +209,7 @@ export default function AdminPanel({
     overrides: {},
   });
   const [playtimePayroll, setPlaytimePayroll] = useState(null);
+  const [pointsAdmin, setPointsAdmin] = useState(null);
   const [abaAdminAtiva, setAbaAdminAtiva] = useState('modulos'); // 'modulos' | 'parametros' | 'embeds' | 'quiz' | 'tickets' | 'textos' | 'punicoes'
   const [enviandoTesteBoasVindas, setEnviandoTesteBoasVindas] = useState(false);
   const [punishments, setPunishments] = useState({
@@ -308,6 +310,9 @@ export default function AdminPanel({
             if (cfgData.playtimePayroll && typeof cfgData.playtimePayroll === 'object') {
               setPlaytimePayroll(cfgData.playtimePayroll);
             }
+            if (cfgData.pointsAdmin && typeof cfgData.pointsAdmin === 'object') {
+              setPointsAdmin(cfgData.pointsAdmin);
+            }
             if (cfgData.punishments && typeof cfgData.punishments === 'object') {
               setPunishments(cfgData.punishments);
             }
@@ -394,6 +399,9 @@ export default function AdminPanel({
           }
           if (payload.playtimePayroll && typeof payload.playtimePayroll === 'object') {
             setPlaytimePayroll(payload.playtimePayroll);
+          }
+          if (payload.pointsAdmin && typeof payload.pointsAdmin === 'object') {
+            setPointsAdmin(payload.pointsAdmin);
           }
           if (payload.punishments && typeof payload.punishments === 'object') {
             setPunishments(payload.punishments);
@@ -894,6 +902,11 @@ export default function AdminPanel({
             ),
           },
           {
+            id: 'pontos',
+            label: 'Pontos de Chat',
+            badge: String(Array.isArray(pointsAdmin?.entries) ? pointsAdmin.entries.length : 0),
+          },
+          {
             id: 'punicoes',
             label: 'Jogadores Punidos',
             badge: String(punicoesAtivas.length),
@@ -1270,6 +1283,15 @@ export default function AdminPanel({
         playtimePayroll={playtimePayroll}
         botConnected={Boolean(statusBotAtual?.sseConnected)}
         onPlaytimeChange={setPlaytimePayroll}
+      />
+      )}
+
+      {/* Seção 8: Pontos de Chat (Call somente leitura) */}
+      {abaAdminAtiva === 'pontos' && (
+      <ChatPointsManager
+        pointsAdmin={pointsAdmin}
+        botConnected={Boolean(statusBotAtual?.sseConnected)}
+        onPointsChange={setPointsAdmin}
       />
       )}
 

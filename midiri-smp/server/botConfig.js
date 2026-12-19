@@ -2105,6 +2105,60 @@ export function sanitizePlaytimePayroll(raw) {
   };
 }
 
+export function sanitizePointsAdminSnapshot(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const entries = [];
+  let totalChatPoints = 0;
+  let totalCallPoints = 0;
+  let totalPoints = 0;
+
+  if (Array.isArray(src.entries)) {
+    for (const item of src.entries.slice(0, 5000)) {
+      if (!item || typeof item !== 'object') continue;
+      const userId = String(item.userId || '').trim();
+      if (!SNOWFLAKE_RE.test(userId)) continue;
+      const chatPoints = Math.max(0, Math.floor(Number(item.chatPoints) || 0));
+      const callPoints = Math.max(0, Math.floor(Number(item.callPoints) || 0));
+      const itemTotal = chatPoints + callPoints;
+      const voiceSeconds = Math.max(0, Math.floor(Number(item.voiceSeconds) || 0));
+      const messagesCounted = Math.max(0, Math.floor(Number(item.messagesCounted) || 0));
+      const positionNum = Number(item.position);
+      const position = Number.isInteger(positionNum) && positionNum > 0 ? positionNum : null;
+
+      totalChatPoints += chatPoints;
+      totalCallPoints += callPoints;
+      totalPoints += itemTotal;
+
+      entries.push({
+        userId,
+        displayName: cleanText(item.displayName, 100) || `Usuário ${userId}`,
+        username: cleanText(item.username, 80) || '',
+        chatPoints,
+        callPoints,
+        totalPoints: itemTotal,
+        voiceSeconds,
+        voiceFormatted: cleanText(item.voiceFormatted, 40) || '0s',
+        messagesCounted,
+        position,
+      });
+    }
+  }
+
+  const guildIdRaw = src.guildId ? String(src.guildId).trim() : '';
+  return {
+    guildId: SNOWFLAKE_RE.test(guildIdRaw) ? guildIdRaw : null,
+    updatedAt:
+      typeof src.updatedAt === 'string' && parseTimestampMs(src.updatedAt) !== null
+        ? src.updatedAt
+        : null,
+    totalUsers: entries.length,
+    totalChatPoints,
+    totalCallPoints,
+    totalPoints,
+    entries,
+  };
+}
+
 class BotConfigService {
   constructor() {
     this.fields = this.createDefaultFields();
@@ -2129,6 +2183,7 @@ class BotConfigService {
     this.tickets = sanitizeTicketsSnapshot(null);
     this.botTexts = sanitizeBotTextsState(null);
     this.playtimePayroll = sanitizePlaytimePayroll(null);
+    this.pointsAdmin = sanitizePointsAdminSnapshot(null);
     this.pendingEmbedJobs = new Map();
     this.lastSeenAt = null;
     this.botSseClients = new Set();
@@ -2212,6 +2267,9 @@ class BotConfigService {
       if (raw?.playtimePayroll && typeof raw.playtimePayroll === 'object') {
         this.playtimePayroll = sanitizePlaytimePayroll(raw.playtimePayroll);
       }
+      if (raw?.pointsAdmin && typeof raw.pointsAdmin === 'object') {
+        this.pointsAdmin = sanitizePointsAdminSnapshot(raw.pointsAdmin);
+      }
       if (typeof raw?.lastSeenAt === 'string' && parseTimestampMs(raw.lastSeenAt) !== null) {
         this.lastSeenAt = raw.lastSeenAt;
       }
@@ -2241,6 +2299,7 @@ class BotConfigService {
           tickets: this.tickets,
           botTexts: this.botTexts,
           playtimePayroll: this.playtimePayroll,
+          pointsAdmin: this.pointsAdmin,
           lastSeenAt: this.lastSeenAt,
         }),
         { encoding: 'utf-8', mode: 0o600 }
@@ -2808,6 +2867,7 @@ class BotConfigService {
       tickets: this.tickets,
       botTexts: this.botTexts,
       playtimePayroll: this.playtimePayroll,
+      pointsAdmin: this.pointsAdmin,
       serverTime: new Date().toISOString(),
     };
   }
@@ -3056,6 +3116,9 @@ class BotConfigService {
           if (body?.playtimePayroll && typeof body.playtimePayroll === 'object') {
             this.playtimePayroll = sanitizePlaytimePayroll(body.playtimePayroll);
           }
+          if (body?.pointsAdmin && typeof body.pointsAdmin === 'object') {
+            this.pointsAdmin = sanitizePointsAdminSnapshot(body.pointsAdmin);
+          }
 
           const { changedFromBot, changedFromServer } = this.mergeIncomingBotFields(body?.fields);
           this.saveToTempCache();
@@ -3077,6 +3140,7 @@ class BotConfigService {
             tickets: this.tickets,
             botTexts: this.botTexts,
             playtimePayroll: this.playtimePayroll,
+            pointsAdmin: this.pointsAdmin,
             serverTime: nowIso,
           });
 
@@ -3146,6 +3210,11 @@ class BotConfigService {
               broadcastPlaytimeCurrent = true;
             }
           }
+          let broadcastPointsAdmin = false;
+          if (body?.pointsAdmin && typeof body.pointsAdmin === 'object') {
+            this.pointsAdmin = sanitizePointsAdminSnapshot(body.pointsAdmin);
+            broadcastPointsAdmin = true;
+          }
           this.saveToTempCache();
 
           this.broadcastToAdminSse({
@@ -3163,6 +3232,7 @@ class BotConfigService {
             tickets: this.tickets,
             botTexts: this.botTexts,
             ...(broadcastPlaytimeCurrent ? { playtimePayroll: this.playtimePayroll } : {}),
+            ...(broadcastPointsAdmin ? { pointsAdmin: this.pointsAdmin } : {}),
             botStatus: this.getBotStatus(),
             serverTime: nowIso,
           });
@@ -4324,6 +4394,165 @@ class BotConfigService {
           sendJson(res, err?.statusCode || 400, {
             ok: false,
             error: err?.message || 'Erro ao atualizar top horas por profissão.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/points' && req.method === 'GET') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+      const forceRefresh = url.searchParams.get('refresh') === '1';
+
+      if (
+        !forceRefresh &&
+        ((this.pointsAdmin?.entries?.length || 0) > 0 || this.botSseClients.size === 0)
+      ) {
+        sendJson(res, 200, {
+          ok: true,
+          pointsAdmin: this.pointsAdmin,
+          fromCache: true,
+        });
+        return true;
+      }
+
+      this.dispatchBotJob('points_action', { action: 'refresh_points' }, 20000)
+        .then((botResult) => {
+          if (!botResult?.ok || !botResult.pointsAdmin) {
+            sendJson(res, 400, {
+              ok: false,
+              error: botResult?.error || 'Não foi possível consultar os pontos no MidiriBOT.',
+            });
+            return;
+          }
+          const snap = sanitizePointsAdminSnapshot(botResult.pointsAdmin);
+          this.pointsAdmin = snap;
+          this.saveToTempCache();
+          this.broadcastToAdminSse({
+            type: 'points_update',
+            pointsAdmin: snap,
+            botStatus: this.getBotStatus(),
+            serverTime: new Date().toISOString(),
+          });
+          sendJson(res, 200, {
+            ok: true,
+            pointsAdmin: snap,
+            fromCache: false,
+          });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao carregar pontos de chat.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/points/refresh' && req.method === 'POST') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      this.dispatchBotJob('points_action', { action: 'refresh_points' }, 20000)
+        .then((botResult) => {
+          if (!botResult?.ok || !botResult.pointsAdmin) {
+            sendJson(res, 400, {
+              ok: false,
+              error: botResult?.error || 'Não foi possível atualizar os pontos no MidiriBOT.',
+            });
+            return;
+          }
+          const snap = sanitizePointsAdminSnapshot(botResult.pointsAdmin);
+          this.pointsAdmin = snap;
+          this.saveToTempCache();
+          this.broadcastToAdminSse({
+            type: 'points_update',
+            pointsAdmin: snap,
+            botStatus: this.getBotStatus(),
+            serverTime: new Date().toISOString(),
+          });
+          sendJson(res, 200, {
+            ok: true,
+            pointsAdmin: snap,
+          });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao atualizar pontos de chat.',
+          });
+        });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/points/chat' && req.method === 'POST') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      readJsonBody(req)
+        .then(async (body) => {
+          const userId = String(body?.userId || '').trim();
+          if (!SNOWFLAKE_RE.test(userId)) {
+            throw Object.assign(new Error('ID de usuário inválido.'), { statusCode: 400 });
+          }
+
+          const rawChatPoints = body?.chatPoints;
+          if (
+            typeof rawChatPoints !== 'number' ||
+            !Number.isFinite(rawChatPoints) ||
+            !Number.isInteger(rawChatPoints)
+          ) {
+            throw Object.assign(
+              new Error('Informe um número inteiro válido para os pontos de chat.'),
+              { statusCode: 400 }
+            );
+          }
+          if (rawChatPoints < 0 || rawChatPoints > 1000000000) {
+            throw Object.assign(
+              new Error('Os pontos de chat devem estar entre 0 e 1.000.000.000.'),
+              { statusCode: 400 }
+            );
+          }
+
+          const botResult = await this.dispatchBotJob(
+            'points_action',
+            {
+              action: 'set_chat_points',
+              userId,
+              chatPoints: rawChatPoints,
+              updatedBy: `site:${session.email}`,
+            },
+            20000
+          );
+
+          if (!botResult?.ok || !botResult.pointsAdmin) {
+            sendJson(res, 400, {
+              ok: false,
+              error: botResult?.error || 'O MidiriBOT não conseguiu salvar os pontos de chat.',
+            });
+            return;
+          }
+
+          const snap = sanitizePointsAdminSnapshot(botResult.pointsAdmin);
+          this.pointsAdmin = snap;
+          this.saveToTempCache();
+          this.broadcastToAdminSse({
+            type: 'points_update',
+            pointsAdmin: snap,
+            botStatus: this.getBotStatus(),
+            serverTime: new Date().toISOString(),
+          });
+
+          sendJson(res, 200, {
+            ok: true,
+            entry: botResult.entry || null,
+            pointsAdmin: snap,
+          });
+        })
+        .catch((err) => {
+          sendJson(res, err?.statusCode || 400, {
+            ok: false,
+            error: err?.message || 'Erro ao salvar pontos de chat.',
           });
         });
       return true;

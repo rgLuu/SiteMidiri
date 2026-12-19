@@ -32,6 +32,21 @@ function criarFormularioVazio() {
   };
 }
 
+function criarRascunhoDePergunta(item) {
+  return {
+    originalId: item.id || '',
+    id: item.id || '',
+    question: item.question || '',
+    answersText: Array.isArray(item.answers) ? item.answers.join('\n') : '',
+    difficulty: item.difficulty || 'media',
+    book: item.book !== null && item.book !== undefined ? String(item.book) : '',
+    chapter: item.chapter || '',
+    category: item.category || '',
+    caseSensitive: Boolean(item.caseSensitive),
+    answerType: item.answerType || '',
+  };
+}
+
 function extrairRespostasDoTexto(texto) {
   const linhas = String(texto || '').split(/\r?\n/);
   const unicas = [];
@@ -45,6 +60,131 @@ function extrairRespostasDoTexto(texto) {
     unicas.push(limpa);
   }
   return unicas;
+}
+
+function QuizFormFields({ draft, onChangeField, disabled = false }) {
+  const respostasPreview = useMemo(
+    () => extrairRespostasDoTexto(draft.answersText),
+    [draft.answersText]
+  );
+
+  return (
+    <>
+      <div className="admin-campo">
+        <span className="admin-campo-label">Enunciado da Pergunta *</span>
+        <textarea
+          className="admin-input admin-textarea"
+          rows={3}
+          maxLength={600}
+          placeholder="Ex.: Qual é o nome completo do autor do Segredo de Vazio?"
+          value={draft.question}
+          disabled={disabled}
+          onChange={(e) => onChangeField('question', e.target.value)}
+        />
+      </div>
+
+      <div className="admin-campo">
+        <span className="admin-campo-label">Respostas Aceitas (uma por linha) *</span>
+        <textarea
+          className="admin-input admin-textarea"
+          rows={4}
+          placeholder={'Ex.:\nAldric Shafianski\nAldric'}
+          value={draft.answersText}
+          disabled={disabled}
+          onChange={(e) => onChangeField('answersText', e.target.value)}
+        />
+        {respostasPreview.length > 0 && (
+          <div className="quiz-respostas-chips" aria-label="Respostas reconhecidas">
+            {respostasPreview.map((resp, idx) => (
+              <span key={`${resp}-${idx}`} className="quiz-resposta-chip">
+                {resp}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="quiz-editor-meta-grid">
+        <div className="admin-campo">
+          <span className="admin-campo-label">Dificuldade</span>
+          <select
+            className="admin-input admin-select"
+            value={draft.difficulty}
+            disabled={disabled}
+            onChange={(e) => onChangeField('difficulty', e.target.value)}
+          >
+            <option value="facil">Fácil</option>
+            <option value="media">Média</option>
+            <option value="dificil">Difícil</option>
+          </select>
+        </div>
+
+        <div className="admin-campo">
+          <span className="admin-campo-label">Livro (opcional)</span>
+          <input
+            type="number"
+            className="admin-input"
+            min={1}
+            max={99}
+            placeholder="Ex.: 1, 2, 3, 4"
+            value={draft.book}
+            disabled={disabled}
+            onChange={(e) => onChangeField('book', e.target.value)}
+          />
+        </div>
+
+        <div className="admin-campo">
+          <span className="admin-campo-label">Categoria (opcional)</span>
+          <input
+            type="text"
+            list="quiz-categorias-datalist"
+            className="admin-input"
+            maxLength={80}
+            placeholder="Ex.: Personagens, Deuses, Magia..."
+            value={draft.category}
+            disabled={disabled}
+            onChange={(e) => onChangeField('category', e.target.value)}
+          />
+        </div>
+
+        <div className="admin-campo">
+          <span className="admin-campo-label">Capítulo (opcional)</span>
+          <input
+            type="text"
+            className="admin-input"
+            maxLength={120}
+            placeholder="Ex.: Apresentação"
+            value={draft.chapter}
+            disabled={disabled}
+            onChange={(e) => onChangeField('chapter', e.target.value)}
+          />
+        </div>
+
+        <div className="admin-campo">
+          <span className="admin-campo-label">ID da Pergunta (opcional)</span>
+          <input
+            type="text"
+            className="admin-input"
+            maxLength={48}
+            placeholder="Automático se vazio (ex.: L1-150)"
+            value={draft.id}
+            disabled={disabled}
+            onChange={(e) => onChangeField('id', e.target.value)}
+          />
+        </div>
+      </div>
+
+      <label className="embed-check-linha">
+        <input
+          type="checkbox"
+          checked={Boolean(draft.caseSensitive)}
+          disabled={disabled}
+          onChange={(e) => onChangeField('caseSensitive', e.target.checked)}
+        />
+        <span>Marcar como sensível a maiúsculas/minúsculas (metadado)</span>
+      </label>
+    </>
+  );
 }
 
 export default function QuizManager({
@@ -63,9 +203,17 @@ export default function QuizManager({
   const [filtroCategoria, setFiltroCategoria] = useState('todas');
   const [pagina, setPagina] = useState(1);
 
-  const [editorAberto, setEditorAberto] = useState(false);
-  const [form, setForm] = useState(() => criarFormularioVazio());
-  const [salvando, setSalvando] = useState(false);
+  // Estado independente para criação de nova pergunta (no topo)
+  const [criandoNovo, setCriandoNovo] = useState(false);
+  const [formNovo, setFormNovo] = useState(() => criarFormularioVazio());
+  const [salvandoNovo, setSalvandoNovo] = useState(false);
+  const [erroNovo, setErroNovo] = useState('');
+
+  // Estado independente por ID para múltiplas edições inline simultâneas
+  const [rascunhosEdicao, setRascunhosEdicao] = useState({});
+  const [salvandoPorId, setSalvandoPorId] = useState({});
+  const [erroPorId, setErroPorId] = useState({});
+
   const [excluindoId, setExcluindoId] = useState('');
   const [perguntaParaExcluir, setPerguntaParaExcluir] = useState(null);
   const [feedback, setFeedback] = useState(null);
@@ -129,53 +277,84 @@ export default function QuizManager({
     return perguntasFiltradas.slice(inicio, inicio + ITENS_POR_PAGINA);
   }, [perguntasFiltradas, paginaSegura]);
 
-  const respostasPreview = useMemo(
-    () => extrairRespostasDoTexto(form.answersText),
-    [form.answersText]
-  );
+  const qtdEmEdicao = Object.keys(rascunhosEdicao).length;
 
   const abrirNovaPergunta = () => {
-    setForm(criarFormularioVazio());
-    setEditorAberto(true);
+    setFormNovo(criarFormularioVazio());
+    setErroNovo('');
+    setCriandoNovo(true);
     setFeedback(null);
   };
 
-  const abrirEdicao = (item) => {
-    setForm({
-      originalId: item.id || '',
-      id: item.id || '',
-      question: item.question || '',
-      answersText: Array.isArray(item.answers) ? item.answers.join('\n') : '',
-      difficulty: item.difficulty || 'media',
-      book: item.book !== null && item.book !== undefined ? String(item.book) : '',
-      chapter: item.chapter || '',
-      category: item.category || '',
-      caseSensitive: Boolean(item.caseSensitive),
-      answerType: item.answerType || '',
+  const fecharNovaPergunta = () => {
+    setCriandoNovo(false);
+    setErroNovo('');
+    setFormNovo(criarFormularioVazio());
+  };
+
+  const atualizarFormNovo = (campo, valor) => {
+    setFormNovo((prev) => ({ ...prev, [campo]: valor }));
+  };
+
+  const abrirEdicaoInline = (item) => {
+    const itemId = item.id;
+    if (!itemId) return;
+    setRascunhosEdicao((prev) => {
+      if (prev[itemId]) return prev;
+      return {
+        ...prev,
+        [itemId]: criarRascunhoDePergunta(item),
+      };
     });
-    setEditorAberto(true);
-    setFeedback(null);
+    setErroPorId((prev) => {
+      if (!prev[itemId]) return prev;
+      const next = { ...prev };
+      delete next[itemId];
+      return next;
+    });
   };
 
-  const fecharEditor = () => {
-    setEditorAberto(false);
-    setForm(criarFormularioVazio());
+  const atualizarRascunhoEdicao = (originalId, campo, valor) => {
+    setRascunhosEdicao((prev) => {
+      const atual = prev[originalId];
+      if (!atual) return prev;
+      return {
+        ...prev,
+        [originalId]: { ...atual, [campo]: valor },
+      };
+    });
   };
 
-  const handleSalvarPergunta = async (e) => {
+  const cancelarEdicaoInline = (originalId) => {
+    setRascunhosEdicao((prev) => {
+      if (!prev[originalId]) return prev;
+      const next = { ...prev };
+      delete next[originalId];
+      return next;
+    });
+    setErroPorId((prev) => {
+      if (!prev[originalId]) return prev;
+      const next = { ...prev };
+      delete next[originalId];
+      return next;
+    });
+  };
+
+  const handleSalvarNovaPergunta = async (e) => {
     e.preventDefault();
-    const enunciado = form.question.trim();
-    const respostas = extrairRespostasDoTexto(form.answersText);
+    const enunciado = formNovo.question.trim();
+    const respostas = extrairRespostasDoTexto(formNovo.answersText);
     if (!enunciado) {
-      setFeedback({ tipo: 'erro', texto: 'Digite o enunciado da pergunta.' });
+      setErroNovo('Digite o enunciado da pergunta.');
       return;
     }
     if (respostas.length === 0) {
-      setFeedback({ tipo: 'erro', texto: 'Informe pelo menos uma resposta aceita.' });
+      setErroNovo('Informe pelo menos uma resposta aceita.');
       return;
     }
 
-    setSalvando(true);
+    setSalvandoNovo(true);
+    setErroNovo('');
     setFeedback(null);
     try {
       const res = await fetch('/api/admin/bot/quiz/questions', {
@@ -183,17 +362,16 @@ export default function QuizManager({
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          originalId: form.originalId || undefined,
           question: {
-            id: form.id.trim() || undefined,
+            id: formNovo.id.trim() || undefined,
             question: enunciado,
             answers: respostas,
-            difficulty: form.difficulty,
-            book: form.book.trim() ? Number(form.book.trim()) : null,
-            chapter: form.chapter.trim(),
-            category: form.category.trim(),
-            caseSensitive: form.caseSensitive,
-            answerType: form.answerType.trim(),
+            difficulty: formNovo.difficulty,
+            book: formNovo.book.trim() ? Number(formNovo.book.trim()) : null,
+            chapter: formNovo.chapter.trim(),
+            category: formNovo.category.trim(),
+            caseSensitive: formNovo.caseSensitive,
+            answerType: formNovo.answerType.trim(),
           },
         }),
       });
@@ -204,22 +382,87 @@ export default function QuizManager({
       if (Array.isArray(data.quizQuestions)) {
         onQuestionsChange?.(data.quizQuestions);
       }
-      const eraEdicao = Boolean(form.originalId);
-      setEditorAberto(false);
-      setForm(criarFormularioVazio());
+      fecharNovaPergunta();
       setFeedback({
         tipo: 'ok',
-        texto: eraEdicao
-          ? `Pergunta "${data.question?.id || form.id}" atualizada no quiz do bot!`
-          : `Pergunta "${data.question?.id || 'nova'}" adicionada ao quiz do bot!`,
+        texto: `Pergunta "${data.question?.id || 'nova'}" adicionada ao quiz do bot!`,
       });
     } catch (err) {
-      setFeedback({
-        tipo: 'erro',
-        texto: err?.message || 'Erro ao salvar pergunta do quiz.',
-      });
+      setErroNovo(err?.message || 'Erro ao salvar pergunta do quiz.');
     } finally {
-      setSalvando(false);
+      setSalvandoNovo(false);
+    }
+  };
+
+  const handleSalvarEdicaoInline = async (originalId, e) => {
+    e.preventDefault();
+    const rascunho = rascunhosEdicao[originalId];
+    if (!rascunho) return;
+
+    const enunciado = rascunho.question.trim();
+    const respostas = extrairRespostasDoTexto(rascunho.answersText);
+    if (!enunciado) {
+      setErroPorId((prev) => ({ ...prev, [originalId]: 'Digite o enunciado da pergunta.' }));
+      return;
+    }
+    if (respostas.length === 0) {
+      setErroPorId((prev) => ({ ...prev, [originalId]: 'Informe pelo menos uma resposta aceita.' }));
+      return;
+    }
+
+    setSalvandoPorId((prev) => ({ ...prev, [originalId]: true }));
+    setErroPorId((prev) => {
+      if (!prev[originalId]) return prev;
+      const next = { ...prev };
+      delete next[originalId];
+      return next;
+    });
+    setFeedback(null);
+
+    try {
+      const res = await fetch('/api/admin/bot/quiz/questions', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          originalId,
+          question: {
+            id: rascunho.id.trim() || undefined,
+            question: enunciado,
+            answers: respostas,
+            difficulty: rascunho.difficulty,
+            book: rascunho.book.trim() ? Number(rascunho.book.trim()) : null,
+            chapter: rascunho.chapter.trim(),
+            category: rascunho.category.trim(),
+            caseSensitive: rascunho.caseSensitive,
+            answerType: rascunho.answerType.trim(),
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'Não foi possível salvar a pergunta do quiz.');
+      }
+      if (Array.isArray(data.quizQuestions)) {
+        onQuestionsChange?.(data.quizQuestions);
+      }
+      cancelarEdicaoInline(originalId);
+      setFeedback({
+        tipo: 'ok',
+        texto: `Pergunta "${data.question?.id || rascunho.id || originalId}" atualizada no quiz do bot!`,
+      });
+    } catch (err) {
+      setErroPorId((prev) => ({
+        ...prev,
+        [originalId]: err?.message || 'Erro ao salvar pergunta do quiz.',
+      }));
+    } finally {
+      setSalvandoPorId((prev) => {
+        if (!prev[originalId]) return prev;
+        const next = { ...prev };
+        delete next[originalId];
+        return next;
+      });
     }
   };
 
@@ -243,9 +486,13 @@ export default function QuizManager({
       if (Array.isArray(data.quizQuestions)) {
         onQuestionsChange?.(data.quizQuestions);
       }
-      if (form.originalId === targetId) {
-        fecharEditor();
-      }
+      cancelarEdicaoInline(targetId);
+      setSalvandoPorId((prev) => {
+        if (!prev[targetId]) return prev;
+        const next = { ...prev };
+        delete next[targetId];
+        return next;
+      });
       setFeedback({
         tipo: 'ok',
         texto: `Pergunta "${targetId}" removida permanentemente do banco do quiz.`,
@@ -262,13 +509,20 @@ export default function QuizManager({
 
   return (
     <section className="admin-painel-secao" aria-label="Gerenciamento de Perguntas do Quiz">
+      {/* Datalist único reutilizado pelo formulário de criação e por todos os editores inline */}
+      <datalist id="quiz-categorias-datalist">
+        {categoriasDisponiveis.map((cat) => (
+          <option key={cat} value={cat} />
+        ))}
+      </datalist>
+
       <div className="admin-secao-topo">
         <div>
           <h2>Perguntas do Quiz</h2>
           <p>
             Consulte, adicione, edite ou remova perguntas do banco oficial do quiz do{' '}
-            <strong>MidiriBOT</strong> (<code>quiz_questions.json</code>). As alterações passam a
-            valer imediatamente na próxima partida.
+            <strong>MidiriBOT</strong> (<code>data/quiz_questions.json</code>). As alterações passam
+            a valer imediatamente na próxima partida.
           </p>
         </div>
 
@@ -281,7 +535,7 @@ export default function QuizManager({
             type="button"
             className="btn-admin-salvar"
             onClick={abrirNovaPergunta}
-            disabled={salvando}
+            disabled={salvandoNovo}
           >
             + Nova Pergunta
           </button>
@@ -306,16 +560,12 @@ export default function QuizManager({
         </div>
       )}
 
-      {/* Formulário de Criação / Edição */}
-      {editorAberto && (
-        <form className="quiz-editor-card" onSubmit={handleSalvarPergunta}>
+      {/* Formulário de Criação (no topo, independente das edições inline) */}
+      {criandoNovo && (
+        <form className="quiz-editor-card" onSubmit={handleSalvarNovaPergunta}>
           <div className="embed-grupo-header">
             <div>
-              <h3>
-                {form.originalId
-                  ? `Editando pergunta ${form.originalId}`
-                  : 'Adicionar nova pergunta ao Quiz'}
-              </h3>
+              <h3>Adicionar nova pergunta ao Quiz</h3>
               <p className="admin-campo-desc">
                 Informe o enunciado e cada variação aceita de resposta (uma por linha). O bot ignora
                 acentos e pontuação final automaticamente.
@@ -324,142 +574,42 @@ export default function QuizManager({
             <button
               type="button"
               className="btn-admin-secundario"
-              onClick={fecharEditor}
-              disabled={salvando}
+              onClick={fecharNovaPergunta}
+              disabled={salvandoNovo}
             >
               Cancelar
             </button>
           </div>
 
-          <div className="admin-campo">
-            <span className="admin-campo-label">Enunciado da Pergunta *</span>
-            <textarea
-              className="admin-input admin-textarea"
-              rows={3}
-              maxLength={600}
-              placeholder="Ex.: Qual é o nome completo do autor do Segredo de Vazio?"
-              value={form.question}
-              onChange={(e) => setForm((prev) => ({ ...prev, question: e.target.value }))}
-            />
-          </div>
-
-          <div className="admin-campo">
-            <span className="admin-campo-label">Respostas Aceitas (uma por linha) *</span>
-            <textarea
-              className="admin-input admin-textarea"
-              rows={4}
-              placeholder={'Ex.:\nAldric Shafianski\nAldric'}
-              value={form.answersText}
-              onChange={(e) => setForm((prev) => ({ ...prev, answersText: e.target.value }))}
-            />
-            {respostasPreview.length > 0 && (
-              <div className="quiz-respostas-chips" aria-label="Respostas reconhecidas">
-                {respostasPreview.map((resp, idx) => (
-                  <span key={`${resp}-${idx}`} className="quiz-resposta-chip">
-                    {resp}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="quiz-editor-meta-grid">
-            <div className="admin-campo">
-              <span className="admin-campo-label">Dificuldade</span>
-              <select
-                className="admin-input admin-select"
-                value={form.difficulty}
-                onChange={(e) => setForm((prev) => ({ ...prev, difficulty: e.target.value }))}
-              >
-                <option value="facil">Fácil</option>
-                <option value="media">Média</option>
-                <option value="dificil">Difícil</option>
-              </select>
+          {erroNovo && (
+            <div className="admin-alerta-erro" role="alert">
+              <span>{erroNovo}</span>
             </div>
+          )}
 
-            <div className="admin-campo">
-              <span className="admin-campo-label">Livro (opcional)</span>
-              <input
-                type="number"
-                className="admin-input"
-                min={1}
-                max={99}
-                placeholder="Ex.: 1, 2, 3, 4"
-                value={form.book}
-                onChange={(e) => setForm((prev) => ({ ...prev, book: e.target.value }))}
-              />
-            </div>
-
-            <div className="admin-campo">
-              <span className="admin-campo-label">Categoria (opcional)</span>
-              <input
-                type="text"
-                list="quiz-categorias-datalist"
-                className="admin-input"
-                maxLength={80}
-                placeholder="Ex.: Personagens, Deuses, Magia..."
-                value={form.category}
-                onChange={(e) => setForm((prev) => ({ ...prev, category: e.target.value }))}
-              />
-              <datalist id="quiz-categorias-datalist">
-                {categoriasDisponiveis.map((cat) => (
-                  <option key={cat} value={cat} />
-                ))}
-              </datalist>
-            </div>
-
-            <div className="admin-campo">
-              <span className="admin-campo-label">Capítulo (opcional)</span>
-              <input
-                type="text"
-                className="admin-input"
-                maxLength={120}
-                placeholder="Ex.: Apresentação"
-                value={form.chapter}
-                onChange={(e) => setForm((prev) => ({ ...prev, chapter: e.target.value }))}
-              />
-            </div>
-
-            <div className="admin-campo">
-              <span className="admin-campo-label">ID da Pergunta (opcional)</span>
-              <input
-                type="text"
-                className="admin-input"
-                maxLength={48}
-                placeholder="Automático se vazio (ex.: L1-150)"
-                value={form.id}
-                onChange={(e) => setForm((prev) => ({ ...prev, id: e.target.value }))}
-              />
-            </div>
-          </div>
+          <QuizFormFields
+            draft={formNovo}
+            onChangeField={atualizarFormNovo}
+            disabled={salvandoNovo}
+          />
 
           <div className="quiz-editor-rodape">
-            <label className="embed-check-linha">
-              <input
-                type="checkbox"
-                checked={form.caseSensitive}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, caseSensitive: e.target.checked }))
-                }
-              />
-              <span>Marcar como sensível a maiúsculas/minúsculas (metadado)</span>
-            </label>
-
+            <span className="admin-campo-desc">Campos marcados com * são obrigatórios.</span>
             <div className="admin-form-acoes">
               <button
                 type="button"
                 className="btn-admin-secundario"
-                onClick={fecharEditor}
-                disabled={salvando}
+                onClick={fecharNovaPergunta}
+                disabled={salvandoNovo}
               >
                 Cancelar
               </button>
-              <button type="submit" className="btn-admin-salvar" disabled={salvando || !botConnected}>
-                {salvando
-                  ? 'Salvando no bot...'
-                  : form.originalId
-                    ? 'Salvar alterações'
-                    : 'Adicionar pergunta'}
+              <button
+                type="submit"
+                className="btn-admin-salvar"
+                disabled={salvandoNovo || !botConnected}
+              >
+                {salvandoNovo ? 'Salvando no bot...' : 'Adicionar pergunta'}
               </button>
             </div>
           </div>
@@ -539,11 +689,20 @@ export default function QuizManager({
       </div>
 
       <div className="quiz-resultado-meta">
-        <span>
-          Exibindo <strong>{perguntasPagina.length}</strong> de{' '}
-          <strong>{perguntasFiltradas.length}</strong>{' '}
-          {perguntasFiltradas.length === 1 ? 'pergunta encontrada' : 'perguntas encontradas'}
-        </span>
+        <div className="admin-form-acoes">
+          <span>
+            Exibindo <strong>{perguntasPagina.length}</strong> de{' '}
+            <strong>{perguntasFiltradas.length}</strong>{' '}
+            {perguntasFiltradas.length === 1 ? 'pergunta encontrada' : 'perguntas encontradas'}
+          </span>
+          {qtdEmEdicao > 0 && (
+            <span className="pill-meta">
+              {qtdEmEdicao === 1
+                ? '1 pergunta em edição'
+                : `${qtdEmEdicao} perguntas em edição`}
+            </span>
+          )}
+        </div>
         {(busca || filtroDificuldade !== 'todas' || filtroLivro !== 'todos' || filtroCategoria !== 'todas') && (
           <button
             type="button"
@@ -561,7 +720,7 @@ export default function QuizManager({
         )}
       </div>
 
-      {/* Lista de Perguntas */}
+      {/* Lista de Perguntas com Edição Inline Múltipla */}
       {perguntasPagina.length === 0 ? (
         <div className="admin-punicoes-vazio">
           {listaPerguntas.length === 0
@@ -570,53 +729,119 @@ export default function QuizManager({
         </div>
       ) : (
         <div className="quiz-lista">
-          {perguntasPagina.map((item) => (
-            <article key={item.id} className="quiz-card">
-              <div className="quiz-card-topo">
-                <div className="quiz-card-badges">
-                  <span className="quiz-id-badge">{item.id}</span>
-                  <span className={`quiz-diff-pill diff-${item.difficulty || 'media'}`}>
-                    {DIFICULDADE_LABEL[item.difficulty] || 'Média'}
-                  </span>
-                  {item.book !== null && item.book !== undefined && (
-                    <span className="pill-meta">Livro {item.book}</span>
-                  )}
-                  {item.category && <span className="pill-meta">{item.category}</span>}
-                  {item.chapter && <span className="pill-meta">{item.chapter}</span>}
+          {perguntasPagina.map((item) => {
+            const rascunho = rascunhosEdicao[item.id];
+            const editando = Boolean(rascunho);
+            const salvandoItem = Boolean(salvandoPorId[item.id]);
+            const erroItem = erroPorId[item.id] || '';
+            const removendoItem = excluindoId === item.id;
+
+            return (
+              <article
+                key={item.id}
+                className={`quiz-card ${editando ? 'editando' : ''}`}
+              >
+                <div className="quiz-card-topo">
+                  <div className="quiz-card-badges">
+                    <span className="quiz-id-badge">{item.id}</span>
+                    <span className={`quiz-diff-pill diff-${item.difficulty || 'media'}`}>
+                      {DIFICULDADE_LABEL[item.difficulty] || 'Média'}
+                    </span>
+                    {item.book !== null && item.book !== undefined && (
+                      <span className="pill-meta">Livro {item.book}</span>
+                    )}
+                    {item.category && <span className="pill-meta">{item.category}</span>}
+                    {item.chapter && <span className="pill-meta">{item.chapter}</span>}
+                    {editando && <span className="pill-meta">Editando</span>}
+                  </div>
+
+                  <div className="quiz-card-acoes">
+                    <button
+                      type="button"
+                      className="btn-field-mini"
+                      onClick={() =>
+                        editando ? cancelarEdicaoInline(item.id) : abrirEdicaoInline(item)
+                      }
+                      disabled={salvandoItem || removendoItem}
+                    >
+                      {editando ? 'Fechar edição' : 'Editar'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-field-mini danger"
+                      onClick={() => setPerguntaParaExcluir(item)}
+                      disabled={salvandoItem || removendoItem || !botConnected}
+                    >
+                      {removendoItem ? 'Removendo...' : 'Excluir'}
+                    </button>
+                  </div>
                 </div>
 
-                <div className="quiz-card-acoes">
-                  <button
-                    type="button"
-                    className="btn-field-mini"
-                    onClick={() => abrirEdicao(item)}
-                    disabled={salvando || excluindoId === item.id}
-                  >
-                    Editar
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-field-mini danger"
-                    onClick={() => setPerguntaParaExcluir(item)}
-                    disabled={salvando || excluindoId === item.id || !botConnected}
-                  >
-                    {excluindoId === item.id ? 'Removendo...' : 'Excluir'}
-                  </button>
+                <p className="quiz-card-enunciado">{item.question}</p>
+
+                <div className="quiz-respostas-chips">
+                  <span className="quiz-respostas-label">Respostas aceitas:</span>
+                  {(item.answers || []).map((ans, idx) => (
+                    <span key={`${item.id}-a-${idx}`} className="quiz-resposta-chip">
+                      {ans}
+                    </span>
+                  ))}
                 </div>
-              </div>
 
-              <p className="quiz-card-enunciado">{item.question}</p>
+                {editando && (
+                  <form
+                    className="quiz-inline-editor"
+                    onSubmit={(e) => handleSalvarEdicaoInline(item.id, e)}
+                    aria-label={`Editar pergunta ${item.id}`}
+                  >
+                    <div className="quiz-inline-editor-topo">
+                      <strong>Editando pergunta {item.id}</strong>
+                      <span className="admin-campo-desc">
+                        O bot ignora acentos e pontuação final automaticamente.
+                      </span>
+                    </div>
 
-              <div className="quiz-respostas-chips">
-                <span className="quiz-respostas-label">Respostas aceitas:</span>
-                {(item.answers || []).map((ans, idx) => (
-                  <span key={`${item.id}-a-${idx}`} className="quiz-resposta-chip">
-                    {ans}
-                  </span>
-                ))}
-              </div>
-            </article>
-          ))}
+                    {erroItem && (
+                      <div className="admin-alerta-erro" role="alert">
+                        <span>{erroItem}</span>
+                      </div>
+                    )}
+
+                    <QuizFormFields
+                      draft={rascunho}
+                      onChangeField={(campo, valor) =>
+                        atualizarRascunhoEdicao(item.id, campo, valor)
+                      }
+                      disabled={salvandoItem}
+                    />
+
+                    <div className="quiz-editor-rodape">
+                      <span className="admin-campo-desc">
+                        Campos marcados com * são obrigatórios.
+                      </span>
+                      <div className="admin-form-acoes">
+                        <button
+                          type="button"
+                          className="btn-admin-secundario"
+                          onClick={() => cancelarEdicaoInline(item.id)}
+                          disabled={salvandoItem}
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          type="submit"
+                          className="btn-admin-salvar"
+                          disabled={salvandoItem || !botConnected}
+                        >
+                          {salvandoItem ? 'Salvando...' : 'Salvar'}
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                )}
+              </article>
+            );
+          })}
         </div>
       )}
 
@@ -662,8 +887,8 @@ export default function QuizManager({
               </h3>
               <p className="quiz-modal-preview">&ldquo;{perguntaParaExcluir.question}&rdquo;</p>
               <p>
-                Esta ação remove a pergunta diretamente de <code>quiz_questions.json</code> no
-                MidiriBOT e não pode ser desfeita.
+                Esta ação remove a pergunta diretamente do banco do quiz no MidiriBOT e não pode ser
+                desfeita.
               </p>
               <div className="admin-modal-acoes">
                 <button
