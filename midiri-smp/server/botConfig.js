@@ -84,7 +84,7 @@ export const BOT_SETTING_SCHEMA = [
     category: 'modules',
     label: 'Música',
     description: 'Reprodução de música em call, filas e playlists (/tocar, /fila, /playlists).',
-    defaultValue: true,
+    defaultValue: false,
   },
   {
     key: 'modules.quiz',
