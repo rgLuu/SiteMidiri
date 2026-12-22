@@ -1170,7 +1170,7 @@ export default function EmbedBuilder({
                             </div>
 
                             <div className="discord-preview-content">
-                              Perfil pronto para uso nos embeds e mensagens programadas com o nome{' '}
+                              Perfil pronto para uso nos embeds com o nome{' '}
                               <strong>{webhookVisualizado.name}</strong>.
                             </div>
                           </div>

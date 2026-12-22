@@ -6,7 +6,6 @@ import DiscordFormattingHints, { renderDiscordPreviewText } from './DiscordForma
 import EmbedBuilder from './EmbedBuilder.jsx';
 import PlaytimePayrollPanel from './PlaytimePayrollPanel.jsx';
 import QuizManager from './QuizManager.jsx';
-import ScheduledMessagesManager from './ScheduledMessagesManager.jsx';
 import TicketsManager from './TicketsManager.jsx';
 
 const WELCOME_PREVIEW_IMAGE_URL = 'https://i.imgur.com/nGzBCtQ.png';
@@ -194,7 +193,6 @@ export default function AdminPanel({
   const [roles, setRoles] = useState([]);
   const [embeds, setEmbeds] = useState([]);
   const [webhooks, setWebhooks] = useState([]);
-  const [scheduledMessages, setScheduledMessages] = useState([]);
   const [quizQuestions, setQuizQuestions] = useState([]);
   const [ticketsData, setTicketsData] = useState({
     updatedAt: null,
@@ -295,9 +293,6 @@ export default function AdminPanel({
             if (Array.isArray(cfgData.webhooks)) {
               setWebhooks(cfgData.webhooks);
             }
-            if (Array.isArray(cfgData.scheduledMessages)) {
-              setScheduledMessages(cfgData.scheduledMessages);
-            }
             if (Array.isArray(cfgData.quizQuestions)) {
               setQuizQuestions(cfgData.quizQuestions);
             }
@@ -384,9 +379,6 @@ export default function AdminPanel({
           }
           if (Array.isArray(payload.webhooks)) {
             setWebhooks(payload.webhooks);
-          }
-          if (Array.isArray(payload.scheduledMessages)) {
-            setScheduledMessages(payload.scheduledMessages);
           }
           if (Array.isArray(payload.quizQuestions)) {
             setQuizQuestions(payload.quizQuestions);
@@ -871,12 +863,6 @@ export default function AdminPanel({
             badge: embeds.length > 0 ? String(embeds.length) : null,
           },
           {
-            id: 'agendadas',
-            label: 'Mensagens Programadas',
-            badge: String(scheduledMessages.filter((item) => item.status === 'pendente').length),
-            alerta: scheduledMessages.some((item) => item.status === 'pendente'),
-          },
-          {
             id: 'quiz',
             label: 'Perguntas do Quiz',
             badge: String(quizQuestions.length),
@@ -1231,19 +1217,6 @@ export default function AdminPanel({
         botConnected={Boolean(statusBotAtual?.sseConnected)}
         onEmbedsChange={setEmbeds}
         onWebhooksChange={setWebhooks}
-      />
-      )}
-
-      {/* Seção 3B: Mensagens Programadas (Agendadas) */}
-      {abaAdminAtiva === 'agendadas' && (
-      <ScheduledMessagesManager
-        scheduledMessages={scheduledMessages}
-        webhooks={webhooks}
-        channels={channels}
-        threads={threads}
-        roles={roles}
-        botConnected={Boolean(statusBotAtual?.sseConnected)}
-        onScheduledMessagesChange={setScheduledMessages}
       />
       )}
 
