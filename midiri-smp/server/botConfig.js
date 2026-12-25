@@ -1067,6 +1067,65 @@ function sanitizeQuizQuestions(rawList) {
   return out;
 }
 
+const DIFFICULTY_EXPORT_LABELS = {
+  facil: 'fácil',
+  media: 'média',
+  dificil: 'difícil',
+};
+
+function formatDateBrazilYmd(date = new Date()) {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
+
+export function buildQuizQuestionsExportDocument(rawQuestions) {
+  const sanitized = sanitizeQuizQuestions(rawQuestions);
+  const distribuicao = {
+    'fácil': 0,
+    'média': 0,
+    'difícil': 0,
+  };
+
+  const perguntas = sanitized.map((q) => {
+    const diffLabel = DIFFICULTY_EXPORT_LABELS[q.difficulty] || 'média';
+    distribuicao[diffLabel] += 1;
+
+    const entry = { id: q.id };
+    if (q.book !== null && q.book !== undefined) {
+      entry.livro = q.book;
+    }
+    if (q.chapter) {
+      entry.capitulo = q.chapter;
+    }
+    if (q.category) {
+      entry.categoria = q.category;
+    }
+    entry.pergunta = q.question;
+    entry.respostas = [...q.answers];
+    entry.case_sensitive = Boolean(q.caseSensitive);
+    if (q.answerType) {
+      entry.tipo_resposta = q.answerType;
+    }
+    entry.dificuldade = diffLabel;
+    return entry;
+  });
+
+  return {
+    tema: 'Midiri SMP — Quiz',
+    total_perguntas: perguntas.length,
+    distribuicao_dificuldade: distribuicao,
+    perguntas,
+  };
+}
+
 const DEFAULT_OPTION_OPEN_CONTENT = '{usuario} {equipe}';
 const DEFAULT_OPTION_OPEN_TITLE = 'Ticket #{numero} — {opcao}';
 const DEFAULT_OPTION_OPEN_DESCRIPTION =
@@ -3002,6 +3061,39 @@ class BotConfigService {
       const session = adminAuthService.requireAdmin(req, res);
       if (!session) return true;
       sendJson(res, 200, { ok: true, quizQuestions: this.quizQuestions });
+      return true;
+    }
+
+    if (url.pathname === '/api/admin/bot/quiz/questions/export' && req.method === 'GET') {
+      const session = adminAuthService.requireAdmin(req, res);
+      if (!session) return true;
+
+      if (!Array.isArray(this.quizQuestions) || this.quizQuestions.length === 0) {
+        sendJson(res, 404, {
+          ok: false,
+          error: 'Não há perguntas cadastradas para exportar.',
+        });
+        return true;
+      }
+
+      const doc = buildQuizQuestionsExportDocument(this.quizQuestions);
+      if (!Array.isArray(doc.perguntas) || doc.perguntas.length === 0) {
+        sendJson(res, 404, {
+          ok: false,
+          error: 'Não há perguntas válidas cadastradas para exportar.',
+        });
+        return true;
+      }
+
+      const filename = `perguntas_quiz_${formatDateBrazilYmd()}.json`;
+      const jsonBody = `${JSON.stringify(doc, null, 2)}\n`;
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Disposition': `attachment; filename="${filename}"`,
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.end(jsonBody, 'utf8');
       return true;
     }
 

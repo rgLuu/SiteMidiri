@@ -216,6 +216,7 @@ export default function QuizManager({
 
   const [excluindoId, setExcluindoId] = useState('');
   const [perguntaParaExcluir, setPerguntaParaExcluir] = useState(null);
+  const [exportando, setExportando] = useState(false);
   const [feedback, setFeedback] = useState(null);
 
   const resumo = useMemo(() => {
@@ -466,6 +467,78 @@ export default function QuizManager({
     }
   };
 
+  const handleExportarJson = async () => {
+    setExportando(true);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/admin/bot/quiz/questions/export', {
+        method: 'GET',
+        credentials: 'same-origin',
+      });
+      if (!res.ok) {
+        let erroMsg = 'Não foi possível exportar as perguntas do quiz.';
+        try {
+          const data = await res.json();
+          if (data?.error) erroMsg = data.error;
+        } catch {
+          // Mantém mensagem padrão se resposta não for JSON
+        }
+        throw new Error(erroMsg);
+      }
+
+      const textoJson = await res.text();
+      let parsed;
+      try {
+        parsed = JSON.parse(textoJson);
+      } catch {
+        throw new Error('O arquivo retornado pelo servidor não é um JSON válido.');
+      }
+
+      if (!Array.isArray(parsed?.perguntas) || parsed.perguntas.length === 0) {
+        throw new Error('Não há perguntas cadastradas para exportar.');
+      }
+
+      const disposition = res.headers.get('Content-Disposition') || '';
+      const matchNome = disposition.match(/filename="([^"]+)"/i);
+      let dataLocal;
+      try {
+        dataLocal = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'America/Sao_Paulo',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).format(new Date());
+      } catch {
+        dataLocal = new Date().toISOString().slice(0, 10);
+      }
+      const nomeArquivo = matchNome?.[1] || `perguntas_quiz_${dataLocal}.json`;
+
+      const blob = new Blob([textoJson], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = nomeArquivo;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+      setFeedback({
+        tipo: 'ok',
+        texto: `Exportação concluída! ${parsed.perguntas.length} ${
+          parsed.perguntas.length === 1 ? 'pergunta exportada' : 'perguntas exportadas'
+        } em "${nomeArquivo}".`,
+      });
+    } catch (err) {
+      setFeedback({
+        tipo: 'erro',
+        texto: err?.message || 'Erro ao exportar perguntas do quiz.',
+      });
+    } finally {
+      setExportando(false);
+    }
+  };
+
   const confirmarExclusao = async () => {
     if (!perguntaParaExcluir?.id) return;
     const targetId = perguntaParaExcluir.id;
@@ -531,6 +604,15 @@ export default function QuizManager({
           <span className="quiz-diff-pill diff-facil">{resumo.facil} fáceis</span>
           <span className="quiz-diff-pill diff-media">{resumo.media} médias</span>
           <span className="quiz-diff-pill diff-dificil">{resumo.dificil} difíceis</span>
+          <button
+            type="button"
+            className="btn-admin-secundario"
+            onClick={handleExportarJson}
+            disabled={exportando}
+            title="Baixar todas as perguntas cadastradas no quiz em formato .json"
+          >
+            {exportando ? 'Exportando...' : 'Exportar JSON'}
+          </button>
           <button
             type="button"
             className="btn-admin-salvar"
