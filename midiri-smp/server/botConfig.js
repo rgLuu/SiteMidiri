@@ -978,154 +978,6 @@ function sanitizePunishments(raw) {
   };
 }
 
-function normalizeQuizDifficulty(raw) {
-  const norm = String(raw || 'media')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim()
-    .toLowerCase();
-  if (norm === 'facil' || norm === 'easy') return 'facil';
-  if (norm === 'dificil' || norm === 'hard') return 'dificil';
-  return 'media';
-}
-
-function sanitizeQuizQuestionInput(raw) {
-  if (!raw || typeof raw !== 'object') {
-    throw Object.assign(new Error('Dados da pergunta inválidos.'), { statusCode: 400 });
-  }
-  const id = typeof raw.id === 'string'
-    ? raw.id.trim().replace(/[^A-Za-z0-9_.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48)
-    : '';
-  const question = typeof raw.question === 'string' ? raw.question.trim().slice(0, 600) : '';
-  if (!question) {
-    throw Object.assign(new Error('O enunciado da pergunta é obrigatório.'), { statusCode: 400 });
-  }
-
-  let rawAnswers = raw.answers;
-  if (typeof rawAnswers === 'string') {
-    rawAnswers = rawAnswers.split(/\r?\n/);
-  }
-  if (!Array.isArray(rawAnswers)) {
-    throw Object.assign(new Error('Informe pelo menos uma resposta aceita.'), { statusCode: 400 });
-  }
-  const answers = [];
-  const seen = new Set();
-  for (const ans of rawAnswers.slice(0, 30)) {
-    const cleaned = String(ans || '').trim().slice(0, 160);
-    if (!cleaned) continue;
-    const key = cleaned.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    answers.push(cleaned);
-  }
-  if (answers.length === 0) {
-    throw Object.assign(new Error('Informe pelo menos uma resposta aceita não vazia.'), {
-      statusCode: 400,
-    });
-  }
-
-  let book = null;
-  if (raw.book !== null && raw.book !== undefined && String(raw.book).trim() !== '') {
-    const n = Number(String(raw.book).trim());
-    if (!Number.isInteger(n) || n < 1 || n > 99) {
-      throw Object.assign(new Error('O campo Livro deve ser um número inteiro entre 1 e 99.'), {
-        statusCode: 400,
-      });
-    }
-    book = n;
-  }
-
-  return {
-    id: id || undefined,
-    question,
-    answers,
-    difficulty: normalizeQuizDifficulty(raw.difficulty),
-    category: typeof raw.category === 'string' ? raw.category.trim().slice(0, 80) : '',
-    chapter: typeof raw.chapter === 'string' ? raw.chapter.trim().slice(0, 120) : '',
-    book,
-    caseSensitive: Boolean(raw.caseSensitive),
-    answerType: typeof raw.answerType === 'string' ? raw.answerType.trim().slice(0, 60) : '',
-  };
-}
-
-function sanitizeQuizQuestions(rawList) {
-  if (!Array.isArray(rawList)) return [];
-  const out = [];
-  const seenIds = new Set();
-  for (const item of rawList.slice(0, 2000)) {
-    if (!item || typeof item !== 'object') continue;
-    try {
-      const clean = sanitizeQuizQuestionInput(item);
-      const qId = clean.id || `q_${out.length + 1}`;
-      if (seenIds.has(qId)) continue;
-      seenIds.add(qId);
-      out.push({ ...clean, id: qId });
-    } catch {
-      // Ignora pergunta malformada
-    }
-  }
-  return out;
-}
-
-const DIFFICULTY_EXPORT_LABELS = {
-  facil: 'fácil',
-  media: 'média',
-  dificil: 'difícil',
-};
-
-function formatDateBrazilYmd(date = new Date()) {
-  try {
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'America/Sao_Paulo',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(date);
-  } catch {
-    return date.toISOString().slice(0, 10);
-  }
-}
-
-export function buildQuizQuestionsExportDocument(rawQuestions) {
-  const sanitized = sanitizeQuizQuestions(rawQuestions);
-  const distribuicao = {
-    'fácil': 0,
-    'média': 0,
-    'difícil': 0,
-  };
-
-  const perguntas = sanitized.map((q) => {
-    const diffLabel = DIFFICULTY_EXPORT_LABELS[q.difficulty] || 'média';
-    distribuicao[diffLabel] += 1;
-
-    const entry = { id: q.id };
-    if (q.book !== null && q.book !== undefined) {
-      entry.livro = q.book;
-    }
-    if (q.chapter) {
-      entry.capitulo = q.chapter;
-    }
-    if (q.category) {
-      entry.categoria = q.category;
-    }
-    entry.pergunta = q.question;
-    entry.respostas = [...q.answers];
-    entry.case_sensitive = Boolean(q.caseSensitive);
-    if (q.answerType) {
-      entry.tipo_resposta = q.answerType;
-    }
-    entry.dificuldade = diffLabel;
-    return entry;
-  });
-
-  return {
-    tema: 'Midiri SMP — Quiz',
-    total_perguntas: perguntas.length,
-    distribuicao_dificuldade: distribuicao,
-    perguntas,
-  };
-}
-
 const DEFAULT_OPTION_OPEN_CONTENT = '{usuario} {equipe}';
 const DEFAULT_OPTION_OPEN_TITLE = 'Ticket #{numero} — {opcao}';
 const DEFAULT_OPTION_OPEN_DESCRIPTION =
@@ -1523,93 +1375,6 @@ function sanitizeTicketsSnapshot(raw, existingPanel = null) {
   };
 }
 
-function sanitizeBotTextsState(raw, existingOverrides = {}) {
-  const src = raw && typeof raw === 'object' ? raw : {};
-  const catalogVersion =
-    typeof src.catalogVersion === 'string' && src.catalogVersion.trim()
-      ? src.catalogVersion.trim().slice(0, 64)
-      : null;
-
-  const mergedOverrides = { ...(existingOverrides || {}) };
-  for (const existingKey of Object.keys(mergedOverrides)) {
-    if (existingKey.startsWith('tickets.')) {
-      delete mergedOverrides[existingKey];
-    }
-  }
-  if (src.overrides && typeof src.overrides === 'object') {
-    for (const [key, entry] of Object.entries(src.overrides)) {
-      if (!key || key.startsWith('tickets.') || !entry || typeof entry !== 'object') continue;
-      const remMs = parseTimestampMs(entry.updatedAt);
-      const locMs = parseTimestampMs(mergedOverrides[key]?.updatedAt);
-      if (remMs !== null && (locMs === null || remMs >= locMs)) {
-        mergedOverrides[key] = {
-          value: typeof entry.value === 'string' ? entry.value.slice(0, 4000) : null,
-          baseDefaultHash: typeof entry.baseDefaultHash === 'string' ? entry.baseDefaultHash.slice(0, 32) : '',
-          updatedAt: entry.updatedAt,
-          updatedBy: typeof entry.updatedBy === 'string' ? entry.updatedBy.slice(0, 80) : 'bot',
-        };
-      }
-    }
-  }
-
-  const items = [];
-  const seen = new Set();
-  if (Array.isArray(src.items)) {
-    for (const item of src.items.slice(0, 500)) {
-      if (!item || typeof item !== 'object') continue;
-      const key = typeof item.key === 'string' ? item.key.trim().slice(0, 100) : '';
-      if (!key || key.startsWith('tickets.') || item.module === 'Tickets' || seen.has(key)) continue;
-      seen.add(key);
-
-      const defaultText = typeof item.defaultText === 'string' ? item.defaultText.slice(0, 4000) : '';
-      const ov = mergedOverrides[key];
-      const ovMs = parseTimestampMs(ov?.updatedAt);
-      const itemMs = parseTimestampMs(item.updatedAt);
-
-      let customText =
-        typeof item.customText === 'string' && item.customText.trim()
-          ? item.customText.slice(0, 4000)
-          : null;
-      let updatedAt = itemMs !== null ? item.updatedAt : null;
-      let updatedBy = typeof item.updatedBy === 'string' ? item.updatedBy.slice(0, 80) : 'bot';
-
-      if (ov && ovMs !== null && (itemMs === null || ovMs > itemMs)) {
-        customText = typeof ov.value === 'string' && ov.value.trim() ? ov.value : null;
-        updatedAt = ov.updatedAt;
-        updatedBy = ov.updatedBy || 'site';
-      }
-
-      const isCustomized = Boolean(customText && customText !== defaultText);
-      items.push({
-        key,
-        module: typeof item.module === 'string' && item.module.trim() ? item.module.trim().slice(0, 80) : 'Geral',
-        command: typeof item.command === 'string' ? item.command.trim().slice(0, 120) : '',
-        label: typeof item.label === 'string' && item.label.trim() ? item.label.trim().slice(0, 140) : key,
-        description: typeof item.description === 'string' ? item.description.trim().slice(0, 300) : '',
-        defaultText,
-        customText: isCustomized ? customText : null,
-        value: isCustomized ? customText : defaultText,
-        isCustomized,
-        defaultUpdatedSinceCustom: Boolean(item.defaultUpdatedSinceCustom && isCustomized),
-        placeholders: Array.isArray(item.placeholders)
-          ? item.placeholders.map((p) => String(p).trim().slice(0, 40)).filter(Boolean).slice(0, 20)
-          : [],
-        multiline: Boolean(item.multiline),
-        maxLength: Math.max(50, Math.min(4000, Math.floor(Number(item.maxLength) || 1500))),
-        updatedAt,
-        updatedBy,
-      });
-    }
-  }
-
-  return {
-    catalogVersion,
-    updatedAt: new Date().toISOString(),
-    items,
-    overrides: mergedOverrides,
-  };
-}
-
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function formatHoursPlayedJs(totalSeconds) {
@@ -1776,9 +1541,7 @@ class BotConfigService {
     this.deletedEmbeds = {};
     this.webhooksMap = new Map();
     this.deletedWebhooks = {};
-    this.quizQuestions = [];
     this.tickets = sanitizeTicketsSnapshot(null);
-    this.botTexts = sanitizeBotTextsState(null);
     this.playtimePayroll = sanitizePlaytimePayroll(null);
     this.pointsAdmin = sanitizePointsAdminSnapshot(null);
     this.pendingEmbedJobs = new Map();
@@ -1849,14 +1612,8 @@ class BotConfigService {
       if (raw?.webhooks && typeof raw.webhooks === 'object') {
         this.mergeWebhooksState(raw.webhooks);
       }
-      if (Array.isArray(raw?.quizQuestions)) {
-        this.quizQuestions = sanitizeQuizQuestions(raw.quizQuestions);
-      }
       if (raw?.tickets && typeof raw.tickets === 'object') {
         this.tickets = sanitizeTicketsSnapshot(raw.tickets, this.tickets?.panel);
-      }
-      if (raw?.botTexts && typeof raw.botTexts === 'object') {
-        this.botTexts = sanitizeBotTextsState(raw.botTexts, this.botTexts?.overrides);
       }
       if (raw?.playtimePayroll && typeof raw.playtimePayroll === 'object') {
         this.playtimePayroll = sanitizePlaytimePayroll(raw.playtimePayroll);
@@ -1888,9 +1645,7 @@ class BotConfigService {
           punishments: this.punishments,
           embeds: this.exportEmbedsSyncState(),
           webhooks: this.exportWebhooksSyncState(),
-          quizQuestions: this.quizQuestions,
           tickets: this.tickets,
-          botTexts: this.botTexts,
           playtimePayroll: this.playtimePayroll,
           pointsAdmin: this.pointsAdmin,
           lastSeenAt: this.lastSeenAt,
@@ -2301,9 +2056,7 @@ class BotConfigService {
       punishments: this.punishments,
       embeds: this.listEmbeds(),
       webhooks: this.listWebhooks(),
-      quizQuestions: this.quizQuestions,
       tickets: this.tickets,
-      botTexts: this.botTexts,
       playtimePayroll: this.playtimePayroll,
       pointsAdmin: this.pointsAdmin,
       serverTime: new Date().toISOString(),
@@ -2535,16 +2288,8 @@ class BotConfigService {
             this.mergeWebhooksState(body.webhooks);
           }
 
-          if (Array.isArray(body?.quizQuestions)) {
-            this.quizQuestions = sanitizeQuizQuestions(body.quizQuestions);
-          }
-
           if (body?.tickets && typeof body.tickets === 'object') {
             this.tickets = sanitizeTicketsSnapshot(body.tickets, this.tickets?.panel);
-          }
-
-          if (body?.botTexts && typeof body.botTexts === 'object') {
-            this.botTexts = sanitizeBotTextsState(body.botTexts, this.botTexts?.overrides);
           }
 
           if (body?.playtimePayroll && typeof body.playtimePayroll === 'object') {
@@ -2569,9 +2314,7 @@ class BotConfigService {
             punishments: this.punishments,
             embeds: this.listEmbeds(),
             webhooks: this.listWebhooks(),
-            quizQuestions: this.quizQuestions,
             tickets: this.tickets,
-            botTexts: this.botTexts,
             playtimePayroll: this.playtimePayroll,
             pointsAdmin: this.pointsAdmin,
             serverTime: nowIso,
@@ -2583,7 +2326,6 @@ class BotConfigService {
             embeds: this.exportEmbedsSyncState(),
             webhooks: this.exportWebhooksSyncState(),
             ticketPanel: this.tickets?.panel || null,
-            botTextOverrides: this.botTexts?.overrides || {},
             changedFromBot,
             changedFromServer,
             serverTime: nowIso,
@@ -2625,14 +2367,8 @@ class BotConfigService {
               this.deletedEmbeds[eid] = nowIso;
             }
           }
-          if (Array.isArray(body?.quizQuestions)) {
-            this.quizQuestions = sanitizeQuizQuestions(body.quizQuestions);
-          }
           if (body?.tickets && typeof body.tickets === 'object') {
             this.tickets = sanitizeTicketsSnapshot(body.tickets, null);
-          }
-          if (body?.botTexts && typeof body.botTexts === 'object') {
-            this.botTexts = sanitizeBotTextsState(body.botTexts, this.botTexts?.overrides);
           }
           let broadcastPlaytimeCurrent = false;
           if (body?.playtimePayroll && typeof body.playtimePayroll === 'object') {
@@ -2652,17 +2388,11 @@ class BotConfigService {
           this.broadcastToAdminSse({
             type: broadcastPlaytimeCurrent
               ? 'playtime_update'
-              : body?.botTexts
-                ? 'bot_texts_update'
-                : body?.tickets
-                  ? 'tickets_update'
-                  : Array.isArray(body?.quizQuestions)
-                    ? 'quiz_update'
-                    : 'embeds_update',
+              : body?.tickets
+                ? 'tickets_update'
+                : 'embeds_update',
             embeds: this.listEmbeds(),
-            quizQuestions: this.quizQuestions,
             tickets: this.tickets,
-            botTexts: this.botTexts,
             ...(broadcastPlaytimeCurrent ? { playtimePayroll: this.playtimePayroll } : {}),
             ...(broadcastPointsAdmin ? { pointsAdmin: this.pointsAdmin } : {}),
             botStatus: this.getBotStatus(),
@@ -2704,7 +2434,6 @@ class BotConfigService {
           embeds: this.exportEmbedsSyncState(),
           webhooks: this.exportWebhooksSyncState(),
           ticketPanel: this.tickets?.panel || null,
-          botTextOverrides: this.botTexts?.overrides || {},
           serverTime: this.lastSeenAt,
         },
         () => {
@@ -3057,137 +2786,6 @@ class BotConfigService {
       return true;
     }
 
-    if (url.pathname === '/api/admin/bot/quiz/questions' && req.method === 'GET') {
-      const session = adminAuthService.requireAdmin(req, res);
-      if (!session) return true;
-      sendJson(res, 200, { ok: true, quizQuestions: this.quizQuestions });
-      return true;
-    }
-
-    if (url.pathname === '/api/admin/bot/quiz/questions/export' && req.method === 'GET') {
-      const session = adminAuthService.requireAdmin(req, res);
-      if (!session) return true;
-
-      if (!Array.isArray(this.quizQuestions) || this.quizQuestions.length === 0) {
-        sendJson(res, 404, {
-          ok: false,
-          error: 'Não há perguntas cadastradas para exportar.',
-        });
-        return true;
-      }
-
-      const doc = buildQuizQuestionsExportDocument(this.quizQuestions);
-      if (!Array.isArray(doc.perguntas) || doc.perguntas.length === 0) {
-        sendJson(res, 404, {
-          ok: false,
-          error: 'Não há perguntas válidas cadastradas para exportar.',
-        });
-        return true;
-      }
-
-      const filename = `perguntas_quiz_${formatDateBrazilYmd()}.json`;
-      const jsonBody = `${JSON.stringify(doc, null, 2)}\n`;
-      res.writeHead(200, {
-        'Content-Type': 'application/json; charset=utf-8',
-        'Content-Disposition': `attachment; filename="${filename}"`,
-        'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff',
-      });
-      res.end(jsonBody, 'utf8');
-      return true;
-    }
-
-    if (url.pathname === '/api/admin/bot/quiz/questions' && req.method === 'POST') {
-      const session = adminAuthService.requireAdmin(req, res);
-      if (!session) return true;
-
-      readJsonBody(req)
-        .then(async (body) => {
-          const rawQ = body?.question && typeof body.question === 'object' ? body.question : body;
-          const sanitized = sanitizeQuizQuestionInput(rawQ);
-          const originalId =
-            typeof body?.originalId === 'string' && body.originalId.trim()
-              ? body.originalId.trim().slice(0, 48)
-              : null;
-
-          const botResult = await this.dispatchBotJob('quiz_action', {
-            action: 'upsert',
-            originalId,
-            question: sanitized,
-          });
-
-          if (!botResult?.ok) {
-            sendJson(res, 400, {
-              ok: false,
-              error: botResult?.error || 'O MidiriBOT não conseguiu salvar a pergunta do quiz.',
-            });
-            return;
-          }
-
-          if (Array.isArray(botResult.quizQuestions)) {
-            this.quizQuestions = sanitizeQuizQuestions(botResult.quizQuestions);
-            this.saveToTempCache();
-          }
-
-          sendJson(res, 200, {
-            ok: true,
-            question: botResult.question || sanitized,
-            quizQuestions: this.quizQuestions,
-          });
-        })
-        .catch((err) => {
-          sendJson(res, err?.statusCode || 400, {
-            ok: false,
-            error: err?.message || 'Erro ao salvar pergunta do quiz.',
-          });
-        });
-      return true;
-    }
-
-    if (url.pathname === '/api/admin/bot/quiz/questions/delete' && req.method === 'POST') {
-      const session = adminAuthService.requireAdmin(req, res);
-      if (!session) return true;
-
-      readJsonBody(req)
-        .then(async (body) => {
-          const questionId = String(body?.id || body?.questionId || '').trim().slice(0, 48);
-          if (!questionId) {
-            throw Object.assign(new Error('ID da pergunta é obrigatório.'), { statusCode: 400 });
-          }
-
-          const botResult = await this.dispatchBotJob('quiz_action', {
-            action: 'delete',
-            questionId,
-          });
-
-          if (!botResult?.ok) {
-            sendJson(res, 400, {
-              ok: false,
-              error: botResult?.error || 'O MidiriBOT não conseguiu remover a pergunta do quiz.',
-            });
-            return;
-          }
-
-          if (Array.isArray(botResult.quizQuestions)) {
-            this.quizQuestions = sanitizeQuizQuestions(botResult.quizQuestions);
-            this.saveToTempCache();
-          }
-
-          sendJson(res, 200, {
-            ok: true,
-            deletedId: botResult.deletedId || questionId,
-            quizQuestions: this.quizQuestions,
-          });
-        })
-        .catch((err) => {
-          sendJson(res, err?.statusCode || 400, {
-            ok: false,
-            error: err?.message || 'Erro ao remover pergunta do quiz.',
-          });
-        });
-      return true;
-    }
-
     if (url.pathname === '/api/admin/bot/tickets' && req.method === 'GET') {
       const session = adminAuthService.requireAdmin(req, res);
       if (!session) return true;
@@ -3469,155 +3067,6 @@ class BotConfigService {
           sendJson(res, err?.statusCode || 400, {
             ok: false,
             error: err?.message || 'Erro ao excluir ticket.',
-          });
-        });
-      return true;
-    }
-
-    if (url.pathname === '/api/admin/bot/texts' && req.method === 'GET') {
-      const session = adminAuthService.requireAdmin(req, res);
-      if (!session) return true;
-      sendJson(res, 200, { ok: true, botTexts: this.botTexts });
-      return true;
-    }
-
-    if (url.pathname === '/api/admin/bot/texts' && req.method === 'POST') {
-      const session = adminAuthService.requireAdmin(req, res);
-      if (!session) return true;
-
-      readJsonBody(req)
-        .then(async (body) => {
-          const key = String(body?.key || '').trim().slice(0, 100);
-          const value = typeof body?.value === 'string' ? body.value : null;
-          if (!key) {
-            throw Object.assign(new Error('Chave do texto é obrigatória.'), { statusCode: 400 });
-          }
-          const updatedBy = `site:${session.email}`;
-
-          if (this.botSseClients.size > 0) {
-            const botResult = await this.dispatchBotJob('text_action', {
-              action: 'set',
-              key,
-              value,
-              updatedBy,
-            });
-            if (!botResult?.ok) {
-              sendJson(res, 400, {
-                ok: false,
-                error: botResult?.error || 'O MidiriBOT não conseguiu atualizar este texto.',
-              });
-              return;
-            }
-            if (botResult.botTexts) {
-              this.botTexts = sanitizeBotTextsState(botResult.botTexts, {});
-              this.saveToTempCache();
-            }
-            sendJson(res, 200, {
-              ok: true,
-              item: botResult.item || null,
-              botTexts: this.botTexts,
-            });
-            return;
-          }
-
-          // Fallback offline: salva override LWW para sincronizar assim que o bot reconectar
-          const nowIso = new Date().toISOString();
-          const cleaned = value && value.trim() ? value.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim().slice(0, 4000) : null;
-          const nextOverrides = {
-            ...(this.botTexts?.overrides || {}),
-            [key]: {
-              value: cleaned,
-              baseDefaultHash: '',
-              updatedAt: nowIso,
-              updatedBy,
-            },
-          };
-          this.botTexts = sanitizeBotTextsState(
-            { ...(this.botTexts || {}), overrides: nextOverrides },
-            nextOverrides
-          );
-          this.saveToTempCache();
-          this.broadcastToAdminSse({
-            type: 'bot_texts_update',
-            botTexts: this.botTexts,
-            botStatus: this.getBotStatus(),
-            serverTime: nowIso,
-          });
-          sendJson(res, 200, { ok: true, botTexts: this.botTexts });
-        })
-        .catch((err) => {
-          sendJson(res, err?.statusCode || 400, {
-            ok: false,
-            error: err?.message || 'Erro ao salvar texto do bot.',
-          });
-        });
-      return true;
-    }
-
-    if (url.pathname === '/api/admin/bot/texts/reset' && req.method === 'POST') {
-      const session = adminAuthService.requireAdmin(req, res);
-      if (!session) return true;
-
-      readJsonBody(req)
-        .then(async (body) => {
-          const key = String(body?.key || '').trim().slice(0, 100);
-          if (!key) {
-            throw Object.assign(new Error('Chave do texto é obrigatória.'), { statusCode: 400 });
-          }
-          const updatedBy = `site:${session.email}`;
-
-          if (this.botSseClients.size > 0) {
-            const botResult = await this.dispatchBotJob('text_action', {
-              action: 'reset',
-              key,
-              updatedBy,
-            });
-            if (!botResult?.ok) {
-              sendJson(res, 400, {
-                ok: false,
-                error: botResult?.error || 'O MidiriBOT não conseguiu restaurar este texto.',
-              });
-              return;
-            }
-            if (botResult.botTexts) {
-              this.botTexts = sanitizeBotTextsState(botResult.botTexts, {});
-              this.saveToTempCache();
-            }
-            sendJson(res, 200, {
-              ok: true,
-              item: botResult.item || null,
-              botTexts: this.botTexts,
-            });
-            return;
-          }
-
-          const nowIso = new Date().toISOString();
-          const nextOverrides = {
-            ...(this.botTexts?.overrides || {}),
-            [key]: {
-              value: null,
-              baseDefaultHash: '',
-              updatedAt: nowIso,
-              updatedBy,
-            },
-          };
-          this.botTexts = sanitizeBotTextsState(
-            { ...(this.botTexts || {}), overrides: nextOverrides },
-            nextOverrides
-          );
-          this.saveToTempCache();
-          this.broadcastToAdminSse({
-            type: 'bot_texts_update',
-            botTexts: this.botTexts,
-            botStatus: this.getBotStatus(),
-            serverTime: nowIso,
-          });
-          sendJson(res, 200, { ok: true, botTexts: this.botTexts });
-        })
-        .catch((err) => {
-          sendJson(res, err?.statusCode || 400, {
-            ok: false,
-            error: err?.message || 'Erro ao restaurar texto do bot.',
           });
         });
       return true;

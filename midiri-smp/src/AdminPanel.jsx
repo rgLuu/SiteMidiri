@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import BotTextsManager from './BotTextsManager.jsx';
 import ChatPointsManager from './ChatPointsManager.jsx';
 import ChannelSearchSelect from './ChannelSearchSelect.jsx';
 import DiscordFormattingHints, { renderDiscordPreviewText } from './DiscordFormattingHints.jsx';
 import EmbedBuilder from './EmbedBuilder.jsx';
 import PlaytimePayrollPanel from './PlaytimePayrollPanel.jsx';
-import QuizManager from './QuizManager.jsx';
 import TicketsManager from './TicketsManager.jsx';
 
 const WELCOME_PREVIEW_IMAGE_URL = 'https://i.imgur.com/nGzBCtQ.png';
@@ -193,7 +191,6 @@ export default function AdminPanel({
   const [roles, setRoles] = useState([]);
   const [embeds, setEmbeds] = useState([]);
   const [webhooks, setWebhooks] = useState([]);
-  const [quizQuestions, setQuizQuestions] = useState([]);
   const [ticketsData, setTicketsData] = useState({
     updatedAt: null,
     panel: null,
@@ -201,14 +198,9 @@ export default function AdminPanel({
     closed: [],
     deleted: [],
   });
-  const [botTexts, setBotTexts] = useState({
-    catalogVersion: null,
-    items: [],
-    overrides: {},
-  });
   const [playtimePayroll, setPlaytimePayroll] = useState(null);
   const [pointsAdmin, setPointsAdmin] = useState(null);
-  const [abaAdminAtiva, setAbaAdminAtiva] = useState('modulos'); // 'modulos' | 'parametros' | 'embeds' | 'quiz' | 'tickets' | 'textos' | 'punicoes'
+  const [abaAdminAtiva, setAbaAdminAtiva] = useState('modulos'); // 'modulos' | 'parametros' | 'embeds' | 'tickets' | 'tophoras' | 'pontos' | 'punicoes'
   const [enviandoTesteBoasVindas, setEnviandoTesteBoasVindas] = useState(false);
   const [punishments, setPunishments] = useState({
     updatedAt: null,
@@ -293,14 +285,8 @@ export default function AdminPanel({
             if (Array.isArray(cfgData.webhooks)) {
               setWebhooks(cfgData.webhooks);
             }
-            if (Array.isArray(cfgData.quizQuestions)) {
-              setQuizQuestions(cfgData.quizQuestions);
-            }
             if (cfgData.tickets && typeof cfgData.tickets === 'object') {
               setTicketsData(cfgData.tickets);
-            }
-            if (cfgData.botTexts && typeof cfgData.botTexts === 'object') {
-              setBotTexts(cfgData.botTexts);
             }
             if (cfgData.playtimePayroll && typeof cfgData.playtimePayroll === 'object') {
               setPlaytimePayroll(cfgData.playtimePayroll);
@@ -380,14 +366,8 @@ export default function AdminPanel({
           if (Array.isArray(payload.webhooks)) {
             setWebhooks(payload.webhooks);
           }
-          if (Array.isArray(payload.quizQuestions)) {
-            setQuizQuestions(payload.quizQuestions);
-          }
           if (payload.tickets && typeof payload.tickets === 'object') {
             setTicketsData(payload.tickets);
-          }
-          if (payload.botTexts && typeof payload.botTexts === 'object') {
-            setBotTexts(payload.botTexts);
           }
           if (payload.playtimePayroll && typeof payload.playtimePayroll === 'object') {
             setPlaytimePayroll(payload.playtimePayroll);
@@ -863,20 +843,10 @@ export default function AdminPanel({
             badge: embeds.length > 0 ? String(embeds.length) : null,
           },
           {
-            id: 'quiz',
-            label: 'Perguntas do Quiz',
-            badge: String(quizQuestions.length),
-          },
-          {
             id: 'tickets',
             label: 'Tickets',
             badge: String(Array.isArray(ticketsData?.open) ? ticketsData.open.length : 0),
             alerta: Array.isArray(ticketsData?.open) && ticketsData.open.length > 0,
-          },
-          {
-            id: 'textos',
-            label: 'Textos do Bot',
-            badge: String(Array.isArray(botTexts?.items) ? botTexts.items.length : 0),
           },
           {
             id: 'tophoras',
@@ -1220,16 +1190,7 @@ export default function AdminPanel({
       />
       )}
 
-      {/* Seção 4: Perguntas do Quiz */}
-      {abaAdminAtiva === 'quiz' && (
-      <QuizManager
-        questions={quizQuestions}
-        botConnected={Boolean(statusBotAtual?.sseConnected)}
-        onQuestionsChange={setQuizQuestions}
-      />
-      )}
-
-      {/* Seção 5: Sistema de Tickets */}
+      {/* Seção 4: Sistema de Tickets */}
       {abaAdminAtiva === 'tickets' && (
       <TicketsManager
         ticketsData={ticketsData}
@@ -1241,16 +1202,7 @@ export default function AdminPanel({
       />
       )}
 
-      {/* Seção 6: Editor Dinâmico de Textos do Bot */}
-      {abaAdminAtiva === 'textos' && (
-      <BotTextsManager
-        botTexts={botTexts}
-        botConnected={Boolean(statusBotAtual?.sseConnected)}
-        onBotTextsChange={setBotTexts}
-      />
-      )}
-
-      {/* Seção 7: Top Horas por Profissão (/profhorasjog) */}
+      {/* Seção 5: Top Horas por Profissão (/profhorasjog) */}
       {abaAdminAtiva === 'tophoras' && (
       <PlaytimePayrollPanel
         playtimePayroll={playtimePayroll}
