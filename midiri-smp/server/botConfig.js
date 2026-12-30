@@ -100,7 +100,7 @@ export const BOT_SETTING_SCHEMA = [
     category: 'modules',
     label: 'Rolagem de Dados e Matemática',
     description: 'Rolagens de dados (/roll, /r, chat direto 2d6+3 e 3#d20) e calculadora rápida (r10*2).',
-    defaultValue: false,
+    defaultValue: true,
   },
   {
     key: 'modules.points',
